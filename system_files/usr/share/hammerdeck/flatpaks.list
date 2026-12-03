@@ -1,4 +1,4 @@
-# Flatpak apps PlayForge installs system-wide from Flathub.
+# Flatpak apps HammerDeck installs system-wide from Flathub.
 # One app ID per line. Lines starting with # are ignored.
 # Edit this list and push — machines pick up new apps on their next boot.
 

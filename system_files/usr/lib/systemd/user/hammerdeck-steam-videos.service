@@ -1,0 +1,9 @@
+[Unit]
+Description=HammerDeck: install the HammerDeck Steam boot and sleep videos
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/hammerdeck/steam-videos.sh
+
+[Install]
+WantedBy=default.target

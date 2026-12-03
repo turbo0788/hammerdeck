@@ -13,7 +13,7 @@
   </g>
 
 
-  <!-- PlayForge war hammer, upright. Pivot for the logo pose: rotate(-18 236 250) -->
+  <!-- HammerDeck war hammer, upright. Pivot for the logo pose: rotate(-18 236 250) -->
   <defs>
     <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3535"/><stop offset="1" stop-color="#9c0000"/></linearGradient>
     <filter id="g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>

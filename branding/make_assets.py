@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-PlayForge branding generator.
+HammerDeck branding generator.
 
-Builds every PlayForge artwork file from the three source SVGs in this folder
+Builds every HammerDeck artwork file from the three source SVGs in this folder
 (hammer.svg, anvil.svg, glow.svg, sparks.svg):
 
-  ../build_files/branding/playforge-logo.svg / .png ... app / About-screen icon
+  ../build_files/branding/hammerdeck-logo.svg / .png ... app / About-screen icon
   ../build_files/branding/watermark.png ................ boot splash logo (bottom of the boot screen)
   ../build_files/branding/wallpaper.png ................ 3840x2160 desktop / login / lock screen
   ../build_files/branding/startup.webm ................. Steam Gamemode boot video (1280x800, 4 s)
@@ -140,17 +140,17 @@ def glow_layer(img, radius, strength=1.0):
 
 # ---------------------------------------------------------------- wordmark
 def wordmark(height, underline=1.0):
-    """'PLAY' white + 'FORGE' red in heavy italic, with a circuit-trace underline."""
+    """'HAMMER' white + 'DECK' red in heavy italic, with a circuit-trace underline."""
     f = font(WORD_FONT, height)
-    w1 = f.getlength("PLAY")
-    w2 = f.getlength("FORGE")
+    w1 = f.getlength("HAMMER")
+    w2 = f.getlength("DECK")
     gap = height * 0.06
     W = int(w1 + gap + w2 + height * 0.4)
     H = int(height * 1.55)
     img = Image.new("RGBA", (W, H))
     d = ImageDraw.Draw(img)
-    d.text((height * 0.1, 0), "PLAY", font=f, fill=WHITE)
-    d.text((height * 0.1 + w1 + gap, 0), "FORGE", font=f, fill=RED)
+    d.text((height * 0.1, 0), "HAMMER", font=f, fill=WHITE)
+    d.text((height * 0.1 + w1 + gap, 0), "DECK", font=f, fill=RED)
     if underline > 0:
         y = int(height * 1.32)
         lw = max(2, height // 22)
@@ -173,15 +173,15 @@ def wordmark(height, underline=1.0):
 
 # ---------------------------------------------------------------- static assets
 def make_icon():
-    open(os.path.join(OUT, "playforge-logo.svg"), "w").write(
+    open(os.path.join(OUT, "hammerdeck-logo.svg"), "w").write(
         open(os.path.join(HERE, "logo.svg")).read())
     p = Pieces(2.0)
     logo = crop_logo(p.logo(), 2.0)
     side = max(logo.size)
     sq = Image.new("RGBA", (side, side))
     sq.alpha_composite(logo, ((side - logo.width) // 2, (side - logo.height) // 2))
-    sq.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, "playforge-logo.png"))
-    sq.resize((512, 512), Image.LANCZOS).save(os.path.join(OUT, "playforge-logo-512.png"))
+    sq.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, "hammerdeck-logo.png"))
+    sq.resize((512, 512), Image.LANCZOS).save(os.path.join(OUT, "hammerdeck-logo-512.png"))
 
 
 def make_watermark():

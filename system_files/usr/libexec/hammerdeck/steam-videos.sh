@@ -1,13 +1,13 @@
 #!/bin/bash
-# Puts the PlayForge Steam boot/sleep videos in this user's Steam folder.
+# Puts the HammerDeck Steam boot/sleep videos in this user's Steam folder.
 # Runs once per video version, so users who already had Bazzite's videos get ours.
 # Respects Bazzite's opt-out: `ujust configure-override-videos disable`.
 set -u
 
-VERSION_FILE=/usr/share/playforge/steam-videos.version
+VERSION_FILE=/usr/share/hammerdeck/steam-videos.version
 [[ -f "$VERSION_FILE" ]] || exit 0
 VERSION="$(cat "$VERSION_FILE")"
-STAMP="$HOME/.local/share/playforge/steam-videos-$VERSION"
+STAMP="$HOME/.local/share/hammerdeck/steam-videos-$VERSION"
 [[ -f "$STAMP" ]] && exit 0
 
 OVR="$HOME/.local/share/Steam/config/uioverrides/movies"
@@ -25,5 +25,5 @@ if [[ ! -f "$OVR/bazzite_novideo" && ! -f "$HOME/homebrew/plugins/SDH-AnimationC
 fi
 
 mkdir -p "$(dirname "$STAMP")"
-rm -f "$HOME"/.local/share/playforge/steam-videos-*
+rm -f "$HOME"/.local/share/hammerdeck/steam-videos-*
 touch "$STAMP"

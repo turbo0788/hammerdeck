@@ -1,7 +1,7 @@
-# PlayForge — custom gaming image built on Bazzite
+# HammerDeck — custom gaming image built on Bazzite
 # Which Bazzite to build on. GitHub sets this per variant (see .github/workflows/build.yml):
-#   playforge        -> ghcr.io/ublue-os/bazzite-deck:stable         (AMD / Intel GPUs)
-#   playforge-nvidia -> ghcr.io/ublue-os/bazzite-deck-nvidia:stable  (NVIDIA GPUs)
+#   hammerdeck        -> ghcr.io/ublue-os/bazzite-deck:stable         (AMD / Intel GPUs)
+#   hammerdeck-nvidia -> ghcr.io/ublue-os/bazzite-deck-nvidia:stable  (NVIDIA GPUs)
 ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite-deck:stable
 
 # Build scripts live in a throwaway stage so they don't end up in the final image

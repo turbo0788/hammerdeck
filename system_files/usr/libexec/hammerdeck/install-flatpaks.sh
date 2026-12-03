@@ -1,10 +1,10 @@
 #!/bin/bash
-# Installs every app in /usr/share/playforge/flatpaks.list from Flathub.
+# Installs every app in /usr/share/hammerdeck/flatpaks.list from Flathub.
 # Runs at boot; skips quickly if the list hasn't changed since the last success.
 set -uo pipefail
 
-LIST=/usr/share/playforge/flatpaks.list
-STATE_DIR=/var/lib/playforge
+LIST=/usr/share/hammerdeck/flatpaks.list
+STATE_DIR=/var/lib/hammerdeck
 STAMP="$STATE_DIR/flatpaks.sha256"
 
 mkdir -p "$STATE_DIR"

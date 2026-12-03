@@ -99,7 +99,7 @@ build $target_image=image_name $tag=default_tag:
     set -euox pipefail
 
     BUILD_ARGS=()
-    # PlayForge: pick the Bazzite base (AMD/Intel or NVIDIA) from the BASE_IMAGE env var
+    # HammerDeck: pick the Bazzite base (AMD/Intel or NVIDIA) from the BASE_IMAGE env var
     if [[ -n "${BASE_IMAGE:-}" ]]; then
         BUILD_ARGS+=("--build-arg" "BASE_IMAGE=${BASE_IMAGE}")
     fi

@@ -1,5 +1,5 @@
 #!/bin/bash
-# PlayForge Retro Mode: runs RetroDECK full screen inside Gamescope,
+# HammerDeck Retro Mode: runs RetroDECK full screen inside Gamescope,
 # like a dedicated Batocera box. Quitting RetroDECK ends the session.
 #
 # EXPERIMENTAL — test on real hardware before relying on it.

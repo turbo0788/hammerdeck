@@ -1,4 +1,4 @@
-# PlayForge
+# HammerDeck
 
 A console-style gaming OS built on [Bazzite](https://bazzite.gg):
 
@@ -6,9 +6,9 @@ A console-style gaming OS built on [Bazzite](https://bazzite.gg):
 - **Batocera-style retro emulation** via RetroDECK (ES-DE frontend + emulators)
 - **Easy Windows game installs**: Heroic, Faugus, and Lutris now; a one-click `.exe` installer later
 
-PlayForge is a [bootc](https://bootc.dev) image. GitHub builds it every day on top of the latest Bazzite, so every Bazzite fix is included automatically. This repo only holds the PlayForge-specific changes.
+HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on top of the latest Bazzite, so every Bazzite fix is included automatically. This repo only holds the HammerDeck-specific changes.
 
-> "PlayForge" is a placeholder name. To rename it, change `IMAGE_NAME` in `image-template.env` and the image path in `disk_config/*.toml`.
+> "HammerDeck" is a placeholder name. To rename it, change `IMAGE_NAME` in `image-template.env` and the image path in `disk_config/*.toml`.
 
 ---
 
@@ -17,12 +17,12 @@ PlayForge is a [bootc](https://bootc.dev) image. GitHub builds it every day on t
 | File | What it does |
 |---|---|
 | `Containerfile` | Picks the Bazzite base image and runs the build script |
-| `build_files/build.sh` | Copies in PlayForge's files, adds packages, enables services |
-| `system_files/usr/share/playforge/flatpaks.list` | **Apps to install.** Edit this to add/remove apps |
-| `system_files/usr/libexec/playforge/install-flatpaks.sh` | Installs the apps in the list on boot (only re-runs when the list changes) |
-| `system_files/usr/lib/systemd/system/playforge-flatpaks.service` | Runs the installer in the background at boot |
-| `system_files/usr/share/wayland-sessions/playforge-retro.desktop` | Adds **PlayForge Retro Mode** to the login screen's session list |
-| `system_files/usr/libexec/playforge/retro-session.sh` | Launches RetroDECK full screen in Gamescope (experimental) |
+| `build_files/build.sh` | Copies in HammerDeck's files, adds packages, enables services |
+| `system_files/usr/share/hammerdeck/flatpaks.list` | **Apps to install.** Edit this to add/remove apps |
+| `system_files/usr/libexec/hammerdeck/install-flatpaks.sh` | Installs the apps in the list on boot (only re-runs when the list changes) |
+| `system_files/usr/lib/systemd/system/hammerdeck-flatpaks.service` | Runs the installer in the background at boot |
+| `system_files/usr/share/wayland-sessions/hammerdeck-retro.desktop` | Adds **HammerDeck Retro Mode** to the login screen's session list |
+| `system_files/usr/libexec/hammerdeck/retro-session.sh` | Launches RetroDECK full screen in Gamescope (experimental) |
 | `image-template.env` | Image name, description, your GitHub username |
 | `disk_config/` | Settings for building an install ISO |
 
@@ -30,7 +30,7 @@ PlayForge is a [bootc](https://bootc.dev) image. GitHub builds it every day on t
 
 ## Setup (one time)
 
-1. **Create the GitHub repo.** Make a new repo named `playforge` and upload these files. Then open the **Actions** tab and enable workflows.
+1. **Create the GitHub repo.** Make a new repo named `hammerdeck` and upload these files. Then open the **Actions** tab and enable workflows.
 2. **Set your username.** Replace `CHANGE-ME-github-username` with your GitHub username in `image-template.env` and both `disk_config/iso-*.toml` files.
 3. **Create a signing key.** The build fails without one. On any Linux machine with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), run this in the repo folder:
    ```bash
@@ -40,22 +40,22 @@ PlayForge is a [bootc](https://bootc.dev) image. GitHub builds it every day on t
    - Paste the contents of `cosign.key` into a repo secret named `SIGNING_SECRET` (Settings → Secrets and variables → Actions).
    - **Never commit `cosign.key`.**
 4. **Run the build.** Push your changes (or click Actions → Build container image → Run workflow). The first build takes roughly 15–30 minutes.
-5. **Make the package public.** Go to your GitHub profile → Packages → playforge → Package settings, and set visibility to Public so machines can pull it without signing in.
+5. **Make the package public.** Go to your GitHub profile → Packages → hammerdeck → Package settings, and set visibility to Public so machines can pull it without signing in.
 
 ## Putting it on a machine
 
-PlayForge comes in two versions. Pick the one that matches the machine's graphics card:
+HammerDeck comes in two versions. Pick the one that matches the machine's graphics card:
 
 | Graphics card | Image |
 |---|---|
-| AMD or Intel | `ghcr.io/turbo0788/playforge:latest` |
-| NVIDIA (GTX 16 series or newer) | `ghcr.io/turbo0788/playforge-nvidia:latest` |
+| AMD or Intel | `ghcr.io/turbo0788/hammerdeck:latest` |
+| NVIDIA (GTX 16 series or newer) | `ghcr.io/turbo0788/hammerdeck-nvidia:latest` |
 
-**Easiest: install Bazzite first, then switch to PlayForge.**
+**Easiest: install Bazzite first, then switch to HammerDeck.**
 1. Install Bazzite (KDE). Pick the NVIDIA build on bazzite.gg if the machine has an NVIDIA card.
 2. Open Konsole and run the switch command for your card, with `; echo FINISHED-CODE=$?` on the end:
    ```bash
-   sudo bootc switch ghcr.io/turbo0788/playforge:latest; echo FINISHED-CODE=$?
+   sudo bootc switch ghcr.io/turbo0788/hammerdeck:latest; echo FINISHED-CODE=$?
    ```
 3. **Wait for `FINISHED-CODE=0`.** After the download, bootc still has to finish setting up ("Deploying"). If you reboot before that, the switch is lost.
 4. Run `systemctl reboot`. On first boot (with internet), the bundled apps install in the background. This takes about 5 minutes.
@@ -64,12 +64,12 @@ To go back to plain Bazzite, pick the previous entry in the boot menu.
 
 ## Branding
 
-PlayForge's look is red and black, with a war hammer that has a play button on its head, striking an anvil.
+HammerDeck's look is red and black, with a war hammer that has a play button on its head, striking an anvil.
 
 | What | Where it shows |
 |---|---|
-| Name "PlayForge" | About screen, `fastfetch`, boot menu |
-| Logo | About screen, app icon (`playforge-logo`) |
+| Name "HammerDeck" | About screen, `fastfetch`, boot menu |
+| Logo | About screen, app icon (`hammerdeck-logo`) |
 | Wallpaper | Desktop, lock screen, login screen |
 | Boot splash logo | Bottom of the screen while the machine starts |
 | Boot video (4 s, with an anvil clang) | Steam Gamemode startup |

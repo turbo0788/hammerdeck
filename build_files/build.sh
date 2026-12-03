@@ -1,11 +1,11 @@
 #!/bin/bash
-# PlayForge image build script — runs once inside the container build.
+# HammerDeck image build script — runs once inside the container build.
 set -ouex pipefail
 
 ### 1. Copy our files (services, scripts, sessions, lists) into the image
 cp -avf "/ctx/system_files"/. /
 
-chmod 0755 /usr/libexec/playforge/*.sh
+chmod 0755 /usr/libexec/hammerdeck/*.sh
 
 ### 2. Extra RPM packages
 # Keep this short: Bazzite already ships Steam, Gamescope, Lutris, MangoHud, etc.
@@ -15,18 +15,18 @@ dnf5 install -y \
     p7zip-plugins
 
 ### 3. Services
-# Installs the Flatpak apps from /usr/share/playforge/flatpaks.list on boot
+# Installs the Flatpak apps from /usr/share/hammerdeck/flatpaks.list on boot
 # (Flatpaks live in /var, so they can't be baked in at build time).
-systemctl enable playforge-flatpaks.service
+systemctl enable hammerdeck-flatpaks.service
 
-### 4. PlayForge branding (name, logo, wallpaper, boot splash, Steam videos)
+### 4. HammerDeck branding (name, logo, wallpaper, boot splash, Steam videos)
 /ctx/branding.sh
 
 ### 5. Version info
-mkdir -p /usr/share/playforge
-cat > /usr/share/playforge/image-info.json <<EOF
+mkdir -p /usr/share/hammerdeck
+cat > /usr/share/hammerdeck/image-info.json <<EOF
 {
-  "name": "PlayForge",
+  "name": "HammerDeck",
   "base": "${BASE_IMAGE:-unknown}",
   "built": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
