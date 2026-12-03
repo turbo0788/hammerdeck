@@ -44,17 +44,23 @@ PlayForge is a [bootc](https://bootc.dev) image. GitHub builds it every day on t
 
 ## Putting it on a machine
 
+PlayForge comes in two versions. Pick the one that matches the machine's graphics card:
+
+| Graphics card | Image |
+|---|---|
+| AMD or Intel | `ghcr.io/turbo0788/playforge:latest` |
+| NVIDIA (GTX 16 series or newer) | `ghcr.io/turbo0788/playforge-nvidia:latest` |
+
 **Easiest: install Bazzite first, then switch to PlayForge.**
-1. Install Bazzite as usual. Choose the Deck/HTPC edition, and the NVIDIA build if the machine has an NVIDIA card.
-2. Open a terminal and run:
+1. Install Bazzite (KDE). Pick the NVIDIA build on bazzite.gg if the machine has an NVIDIA card.
+2. Open Konsole and run the switch command for your card, with `; echo FINISHED-CODE=$?` on the end:
    ```bash
-   sudo bootc switch ghcr.io/<your-username>/playforge:latest
+   sudo bootc switch ghcr.io/turbo0788/playforge:latest; echo FINISHED-CODE=$?
    ```
-3. Reboot. On first boot (with internet) the bundled apps install in the background. This can take a few minutes.
+3. **Wait for `FINISHED-CODE=0`.** After the download, bootc still has to finish setting up ("Deploying"). If you reboot before that, the switch is lost.
+4. Run `systemctl reboot`. On first boot (with internet), the bundled apps install in the background. This takes about 5 minutes.
 
-To go back to plain Bazzite, run `bootc switch` again with Bazzite's image, or pick the previous entry in the boot menu.
-
-**NVIDIA machines:** change the `FROM` line in `Containerfile` to `bazzite-deck-nvidia:stable`. That builds an NVIDIA version of the image. To support both, set up a second build later.
+To go back to plain Bazzite, pick the previous entry in the boot menu.
 
 ## Day-to-day changes
 
@@ -66,7 +72,8 @@ To go back to plain Bazzite, run `bootc switch` again with Bazzite's image, or p
 
 ## Roadmap
 
-- [x] **Phase 1:** custom image, bundled apps, Retro Mode session (experimental)
+- [x] **Phase 1:** custom image, bundled apps, Retro Mode session (experimental). Tested in a VMware VM: the switch, app install and session file all work.
+- [x] AMD/Intel and NVIDIA versions
 - [ ] **Phase 2:** polish Retro Mode. Test it on hardware, add a "switch to Retro Mode" shortcut inside Gamemode, and pre-create ROM/BIOS folders.
 - [ ] **Phase 3:** **one-click Windows installer.** Double-click a `setup.exe` or `.msi` → it creates a Proton prefix, runs the installer, finds the game's exe, and adds it to Steam with artwork.
 - [ ] **Phase 4:** branding. Boot splash, wallpaper, default settings, and a real name.
