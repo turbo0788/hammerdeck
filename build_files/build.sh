@@ -24,7 +24,7 @@ mkdir -p /usr/share/playforge
 cat > /usr/share/playforge/image-info.json <<EOF
 {
   "name": "PlayForge",
-  "base": "bazzite-deck",
+  "base": "${BASE_IMAGE:-unknown}",
   "built": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 EOF

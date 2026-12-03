@@ -22,8 +22,21 @@ concurrency:
 
 jobs:
   build_push:
-    name: Build and push image
+    name: Build ${{ matrix.image_name }}
     runs-on: ubuntu-26.04
+
+    # PlayForge builds one image per GPU type
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image_name: playforge          # AMD / Intel graphics
+            base_image: ghcr.io/ublue-os/bazzite-deck:stable
+          - image_name: playforge-nvidia   # NVIDIA graphics (GTX 16 series and newer)
+            base_image: ghcr.io/ublue-os/bazzite-deck-nvidia:stable
+
+    env:
+      BASE_IMAGE: ${{ matrix.base_image }}
 
     permissions:
       contents: read
@@ -49,7 +62,7 @@ jobs:
       - name: Image Name
         id: image-name
         run: |
-          IMAGE_NAME=$(just image_name)
+          IMAGE_NAME="${{ matrix.image_name }}"
 
           echo "IMAGE_NAME=${IMAGE_NAME}" >> $GITHUB_ENV
 

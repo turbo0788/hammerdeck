@@ -1,17 +1,17 @@
 # PlayForge — custom gaming image built on Bazzite
+# Which Bazzite to build on. GitHub sets this per variant (see .github/workflows/build.yml):
+#   playforge        -> ghcr.io/ublue-os/bazzite-deck:stable         (AMD / Intel GPUs)
+#   playforge-nvidia -> ghcr.io/ublue-os/bazzite-deck-nvidia:stable  (NVIDIA GPUs)
+ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite-deck:stable
+
 # Build scripts live in a throwaway stage so they don't end up in the final image
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 
 ### BASE IMAGE
-## bazzite-deck = boots straight into Steam Gamemode (SteamOS-style).
-## Pick the one that matches the hardware:
-##   AMD / Intel GPUs ........ ghcr.io/ublue-os/bazzite-deck:stable
-##   Newer NVIDIA (RTX/GTX16+) ghcr.io/ublue-os/bazzite-deck-nvidia:stable
-##   Desktop-first (no auto Gamemode): ghcr.io/ublue-os/bazzite:stable
-## Use :testing instead of :stable to get Bazzite's newer builds first.
-FROM ghcr.io/ublue-os/bazzite-deck:stable
+FROM ${BASE_IMAGE}
+ARG BASE_IMAGE
 
 ### MODIFICATIONS
 ## All changes happen in build_files/build.sh
