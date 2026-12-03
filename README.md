@@ -1,0 +1,80 @@
+# PlayForge
+
+A console-style gaming OS built on [Bazzite](https://bazzite.gg):
+
+- **SteamOS-style Gamemode** at boot (from Bazzite)
+- **Batocera-style retro emulation** via RetroDECK (ES-DE frontend + emulators)
+- **Easy Windows game installs**: Heroic, Faugus, and Lutris now; a one-click `.exe` installer later
+
+PlayForge is a [bootc](https://bootc.dev) image. GitHub builds it every day on top of the latest Bazzite, so every Bazzite fix is included automatically. This repo only holds the PlayForge-specific changes.
+
+> "PlayForge" is a placeholder name. To rename it, change `IMAGE_NAME` in `image-template.env` and the image path in `disk_config/*.toml`.
+
+---
+
+## What's in this repo
+
+| File | What it does |
+|---|---|
+| `Containerfile` | Picks the Bazzite base image and runs the build script |
+| `build_files/build.sh` | Copies in PlayForge's files, adds packages, enables services |
+| `system_files/usr/share/playforge/flatpaks.list` | **Apps to install.** Edit this to add/remove apps |
+| `system_files/usr/libexec/playforge/install-flatpaks.sh` | Installs the apps in the list on boot (only re-runs when the list changes) |
+| `system_files/usr/lib/systemd/system/playforge-flatpaks.service` | Runs the installer in the background at boot |
+| `system_files/usr/share/wayland-sessions/playforge-retro.desktop` | Adds **PlayForge Retro Mode** to the login screen's session list |
+| `system_files/usr/libexec/playforge/retro-session.sh` | Launches RetroDECK full screen in Gamescope (experimental) |
+| `image-template.env` | Image name, description, your GitHub username |
+| `disk_config/` | Settings for building an install ISO |
+
+---
+
+## Setup (one time)
+
+1. **Create the GitHub repo.** Make a new repo named `playforge` and upload these files. Then open the **Actions** tab and enable workflows.
+2. **Set your username.** Replace `CHANGE-ME-github-username` with your GitHub username in `image-template.env` and both `disk_config/iso-*.toml` files.
+3. **Create a signing key.** The build fails without one. On any Linux machine with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), run this in the repo folder:
+   ```bash
+   COSIGN_PASSWORD="" cosign generate-key-pair
+   ```
+   - Commit `cosign.pub`.
+   - Paste the contents of `cosign.key` into a repo secret named `SIGNING_SECRET` (Settings → Secrets and variables → Actions).
+   - **Never commit `cosign.key`.**
+4. **Run the build.** Push your changes (or click Actions → Build container image → Run workflow). The first build takes roughly 15–30 minutes.
+5. **Make the package public.** Go to your GitHub profile → Packages → playforge → Package settings, and set visibility to Public so machines can pull it without signing in.
+
+## Putting it on a machine
+
+**Easiest: install Bazzite first, then switch to PlayForge.**
+1. Install Bazzite as usual. Choose the Deck/HTPC edition, and the NVIDIA build if the machine has an NVIDIA card.
+2. Open a terminal and run:
+   ```bash
+   sudo bootc switch ghcr.io/<your-username>/playforge:latest
+   ```
+3. Reboot. On first boot (with internet) the bundled apps install in the background. This can take a few minutes.
+
+To go back to plain Bazzite, run `bootc switch` again with Bazzite's image, or pick the previous entry in the boot menu.
+
+**NVIDIA machines:** change the `FROM` line in `Containerfile` to `bazzite-deck-nvidia:stable`. That builds an NVIDIA version of the image. To support both, set up a second build later.
+
+## Day-to-day changes
+
+- **Add or remove an app:** edit `flatpaks.list` and push. Machines install new apps on their next boot after updating.
+- **Add a system package:** add it to the `dnf5 install` line in `build.sh`.
+- **Updates:** machines update automatically like Bazzite does, and the image rebuilds daily.
+
+---
+
+## Roadmap
+
+- [x] **Phase 1:** custom image, bundled apps, Retro Mode session (experimental)
+- [ ] **Phase 2:** polish Retro Mode. Test it on hardware, add a "switch to Retro Mode" shortcut inside Gamemode, and pre-create ROM/BIOS folders.
+- [ ] **Phase 3:** **one-click Windows installer.** Double-click a `setup.exe` or `.msi` → it creates a Proton prefix, runs the installer, finds the game's exe, and adds it to Steam with artwork.
+- [ ] **Phase 4:** branding. Boot splash, wallpaper, default settings, and a real name.
+
+## Known limits
+
+- Online games with kernel anti-cheat that block Linux won't run. No OS can fix that.
+- Older NVIDIA cards (pre-GTX 16 series) have weak support on Bazzite.
+- Retro Mode hasn't been tested on real hardware yet.
+
+Built from the [Universal Blue image template](https://github.com/ublue-os/image-template).

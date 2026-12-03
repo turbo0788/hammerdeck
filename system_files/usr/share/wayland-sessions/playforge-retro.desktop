@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=PlayForge Retro Mode
+Comment=Full-screen retro console mode (ES-DE via RetroDECK), Batocera-style
+Exec=/usr/libexec/playforge/retro-session.sh
+Type=Application
+DesktopNames=gamescope

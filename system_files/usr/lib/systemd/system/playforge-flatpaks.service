@@ -1,0 +1,14 @@
+[Unit]
+Description=PlayForge: install bundled Flatpak apps
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# simple (not oneshot) so boot and Gamemode don't wait for the downloads
+Type=simple
+ExecStart=/usr/libexec/playforge/install-flatpaks.sh
+Restart=on-failure
+RestartSec=5min
+
+[Install]
+WantedBy=multi-user.target

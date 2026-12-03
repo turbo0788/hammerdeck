@@ -1,0 +1,15 @@
+# Flatpak apps PlayForge installs system-wide from Flathub.
+# One app ID per line. Lines starting with # are ignored.
+# Edit this list and push — machines pick up new apps on their next boot.
+
+# Retro emulation (Batocera-style ES-DE frontend + emulators, all in one)
+net.retrodeck.retrodeck
+
+# Windows games from Epic / GOG / Amazon
+com.heroicgameslauncher.hgl
+
+# Simple launcher for any Windows .exe (lighter alternative to Lutris)
+io.github.Faugus.faugus-launcher
+
+# Edit Steam artwork for non-Steam games and emulators
+com.steamgriddb.SGDBoop
