@@ -62,6 +62,24 @@ PlayForge comes in two versions. Pick the one that matches the machine's graphic
 
 To go back to plain Bazzite, pick the previous entry in the boot menu.
 
+## Branding
+
+PlayForge's look is red and black, with a war hammer that has a play button on its head, striking an anvil.
+
+| What | Where it shows |
+|---|---|
+| Name "PlayForge" | About screen, `fastfetch`, boot menu |
+| Logo | About screen, app icon (`playforge-logo`) |
+| Wallpaper | Desktop, lock screen, login screen |
+| Boot splash logo | Bottom of the screen while the machine starts |
+| Boot video (4 s, with an anvil clang) | Steam Gamemode startup |
+| Sleep video (1 s) | Steam Gamemode suspend |
+| Welcome banner | Every new terminal |
+
+**To change the artwork:** edit the SVGs in `branding/` (`hammer.svg`, `anvil.svg`, `glow.svg`, `sparks.svg`), then run `python3 branding/make_assets.py`. It rebuilds everything in `build_files/branding/`. Commit and push, and the next build uses it. You can also replace any file in `build_files/branding/` directly with your own, as long as you keep the same name and size.
+
+To turn the Steam videos off on a machine: `ujust configure-override-videos disable`.
+
 ## Day-to-day changes
 
 - **Add or remove an app:** edit `flatpaks.list` and push. Machines install new apps on their next boot after updating.
@@ -76,7 +94,7 @@ To go back to plain Bazzite, pick the previous entry in the boot menu.
 - [x] AMD/Intel and NVIDIA versions
 - [ ] **Phase 2:** polish Retro Mode. Test it on hardware, add a "switch to Retro Mode" shortcut inside Gamemode, and pre-create ROM/BIOS folders.
 - [ ] **Phase 3:** **one-click Windows installer.** Double-click a `setup.exe` or `.msi` → it creates a Proton prefix, runs the installer, finds the game's exe, and adds it to Steam with artwork.
-- [ ] **Phase 4:** branding. Boot splash, wallpaper, default settings, and a real name.
+- [x] **Phase 4:** branding: name, logo, wallpaper, boot splash, Steam boot/sleep videos, terminal banner
 
 ## Known limits
 

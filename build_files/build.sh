@@ -19,7 +19,10 @@ dnf5 install -y \
 # (Flatpaks live in /var, so they can't be baked in at build time).
 systemctl enable playforge-flatpaks.service
 
-### 4. Branding / version info
+### 4. PlayForge branding (name, logo, wallpaper, boot splash, Steam videos)
+/ctx/branding.sh
+
+### 5. Version info
 mkdir -p /usr/share/playforge
 cat > /usr/share/playforge/image-info.json <<EOF
 {

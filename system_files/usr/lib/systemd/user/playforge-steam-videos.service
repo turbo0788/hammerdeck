@@ -1,0 +1,9 @@
+[Unit]
+Description=PlayForge: install the PlayForge Steam boot and sleep videos
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/playforge/steam-videos.sh
+
+[Install]
+WantedBy=default.target
