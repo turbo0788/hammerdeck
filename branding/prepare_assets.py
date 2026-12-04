@@ -6,10 +6,10 @@ files the image build uses (build_files/branding/).
 Sources (branding/source/):
   asset-sheet.jpg ... Gemini "Branding & OS utility assets" sheet. The HD shield
                       and the HAMMERDECK OS lettering are cut out of its center.
-  wallpaper.jpg ..... Gemini hammer + HD + HAMMERDECK artwork. The handheld's
-                      Steam Deck parts (trackpad, pill buttons, speaker grilles) are
-                      painted out, and its right half (stick + buttons) is covered
-                      with a HammerDeck armour plate.
+  emblem-sheet.png .. Adobe Firefly asset sheet with the hammer + handheld emblem.
+  emblem.png ........ that emblem cut out (transparent), with the hammer handle
+                      re-angled so its two halves line up. Made once from the sheet;
+                      the wallpaper is built around it.
   boot-video.mp4 .... Gemini boot animation (10 s). Trimmed to the last 5.3 s,
                       and the handheld that slides in at 4.5 s is covered with a
                       mirrored copy of the right side of each frame.
@@ -19,7 +19,7 @@ Outputs (build_files/branding/):
   hammerdeck-logo.svg ............. same, wrapped as SVG (square)
   hammerdeck-logo-white.svg ....... white silhouette version
   watermark.png ................... boot splash: shield + HAMMERDECK OS
-  wallpaper.png ................... 3840x2160 desktop / login / lock screen
+  wallpaper.png ................... 3840x2160 desktop / login / lock screen (emblem.png)
   startup.webm .................... Steam Gamemode boot video
   suspend.webm .................... Steam sleep animation (450x450, 1 s)
 
@@ -141,125 +141,62 @@ def make_logos(shield, word):
 
 
 # ------------------------------------------------------------------ wallpaper
-def rrect(mask, x0, y0, x1, y1, r):
-    cv2.rectangle(mask, (x0 + r, y0), (x1 - r, y1), 255, -1)
-    cv2.rectangle(mask, (x0, y0 + r), (x1, y1 - r), 255, -1)
-    for c in [(x0 + r, y0 + r), (x1 - r, y0 + r), (x0 + r, y1 - r), (x1 - r, y1 - r)]:
-        cv2.circle(mask, c, r, 255, -1)
-
-
-def armor_plate(im):
-    """Cover the handheld's right half (where its stick and buttons were) with an
-    angular armour plate in the HammerDeck style, so nothing reads as a game console."""
-    import math
-    from PIL import ImageDraw
-    x0, y0, x1, y1 = 1678, 394, 1902, 758
-    pw, ph = x1 - x0, y1 - y0
-    rng = np.random.default_rng(7)
-    g = np.linspace(0, 1, ph)[:, None]
-    col = np.array([50, 50, 56]) * (1 - g)[..., None] + np.array([20, 20, 24]) * g[..., None]
-    col = np.repeat(col, pw, axis=1)
-    brush = cv2.GaussianBlur(rng.normal(0, 1, (ph, pw)).astype(np.float32), (0, 0), sigmaX=12, sigmaY=0.6)
-    col = col + brush[..., None] * 6 + rng.normal(0, 2.2, (ph, pw, 1))
-    plate = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).convert("RGBA")
-    d = ImageDraw.Draw(plate)
-    c, ins, s = 18, 16, 8
-    poly = [(ins + c, ins), (pw - ins - c, ins), (pw - ins, ins + c), (pw - ins, ph - ins - c),
-            (pw - ins - c, ph - ins), (ins + c, ph - ins), (ins, ph - ins - c), (ins, ins + c)]
-    d.polygon(poly, fill=(34, 34, 40, 255), outline=(10, 10, 12, 255))
-    glow = Image.new("RGBA", (pw, ph))
-    gd = ImageDraw.Draw(glow)
-    seam = [(ins + c + s, ins + s), (pw - ins - c - s, ins + s), (pw - ins - s, ins + c + s),
-            (pw - ins - s, ph - ins - c - s), (pw - ins - c - s, ph - ins - s), (ins + c + s, ph - ins - s),
-            (ins + s, ph - ins - c - s), (ins + s, ins + c + s)]
-    gd.line(seam + [seam[0]], fill=(230, 30, 40, 255), width=3)
-    cx, cy = pw // 2, 108
-
-    def hexagon(r):
-        return [(cx + r * math.cos(math.radians(60 * i + 30)), cy + r * math.sin(math.radians(60 * i + 30)))
-                for i in range(6)]
-    d.polygon(hexagon(40), fill=(22, 22, 26, 255), outline=(70, 70, 78, 255))
-    gd.polygon(hexagon(24), fill=(230, 30, 40, 255))
-    for i in range(5):
-        yy = 200 + i * 22
-        gd.polygon([(52, yy), (pw - 52, yy), (pw - 60, yy + 9), (60, yy + 9)], fill=(220, 28, 38, 255))
-    soft = glow.filter(ImageFilter.GaussianBlur(7))
-    plate.alpha_composite(soft)
-    plate.alpha_composite(soft)
-    plate.alpha_composite(glow)
-    ImageDraw.Draw(plate).polygon(hexagon(9), fill=(255, 150, 150, 255))
-    # wear: blotches, grain, scratches, bevel
-    reg = np.array(plate.convert("RGB")).astype(np.float32)
-    rng = np.random.default_rng(11)
-    blot = cv2.GaussianBlur(rng.normal(0, 1, (ph, pw)).astype(np.float32), (0, 0), 9)
-    blot = (blot - blot.min()) / (blot.max() - blot.min())
-    reg *= (0.82 + 0.25 * blot)[..., None]
-    reg += rng.normal(0, 3.5, reg.shape)
-    sc = np.zeros((ph, pw), np.uint8)
-    for _ in range(26):
-        x = int(rng.integers(0, pw)); y = int(rng.integers(0, ph))
-        L = int(rng.integers(8, 30)); a = rng.uniform(-0.6, 0.6)
-        cv2.line(sc, (x, y), (int(x + L * np.cos(a)), int(y + L * np.sin(a))), 255, 1)
-    reg += (sc[..., None] / 255.0) * 28
-    for i in range(5):
-        reg[i, :] += (5 - i) * 7
-        reg[ph - 1 - i, :] -= (5 - i) * 6
-    plate = Image.fromarray(np.clip(reg, 0, 255).astype(np.uint8))
-    m = Image.new("L", (pw, ph), 0)
-    md = ImageDraw.Draw(m)
-    md.rounded_rectangle((0, 0, pw - 1, ph - 1), radius=34, fill=255)
-    md.rectangle((0, 0, 40, ph), fill=255)
-    md.rectangle((0, ph - 40, pw, ph), fill=255)
-    im = im.copy()
-    im.paste(plate, (x0, y0), m.filter(ImageFilter.GaussianBlur(2)))
-    return im
-
-
 def make_wallpaper():
-    orig = cv2.imread(os.path.join(SRC, "wallpaper.jpg"))
-    img = orig.astype(np.float32)
-    H, W = img.shape[:2]
-    body = np.zeros((H, W), np.uint8)
-    cv2.rectangle(body, (1600, 400), (1830, 775), 255, -1)
-
-    def plane_fill(src, mask):
-        ring = (cv2.dilate(mask, np.ones((25, 25), np.uint8)) &
-                ~cv2.dilate(mask, np.ones((11, 11), np.uint8)) & body)
-        ys, xs = np.nonzero(ring)
-        A = np.c_[xs, ys, np.ones_like(xs)]
-        filled = src.copy()
-        yy, xx = np.nonzero(cv2.dilate(mask, np.ones((11, 11), np.uint8)))
-        for ch in range(3):
-            v = src[ys, xs, ch]
-            keep = np.abs(v - np.median(v)) < 25
-            coef, *_ = np.linalg.lstsq(A[keep], v[keep], rcond=None)
-            filled[yy, xx, ch] = coef[0] * xx + coef[1] * yy + coef[2]
-        return filled
-
-    out = img.copy()
-    total = np.zeros((H, W), np.uint8)
-    # trackpad, pill button under it, small pill button at the top
-    for box in [(1688, 546, 1822, 674, 18), (1690, 678, 1768, 716, 12), (1766, 418, 1817, 444, 8)]:
-        m = np.zeros((H, W), np.uint8)
-        rrect(m, *box)
-        f = plane_fill(img, m)
-        a = cv2.GaussianBlur(cv2.dilate(m, np.ones((9, 9), np.uint8)), (15, 15), 0)[..., None] / 255.0
-        out = out * (1 - a) + f * a
-        total |= m
-    small = np.zeros((H, W), np.uint8)
-    rrect(small, 1695, 728, 1772, 770, 6)   # right speaker grille
-    rrect(small, 810, 728, 872, 772, 6)     # left speaker grille
-    for c in [(1849, 443), (1818, 476), (1880, 478), (1849, 510)]:   # button letters
-        cv2.circle(small, c, 9, 255, -1)
-    out = cv2.inpaint(np.clip(out, 0, 255).astype(np.uint8), small, 7, cv2.INPAINT_TELEA).astype(np.float32)
-    g = cv2.GaussianBlur(cv2.dilate(total | small, np.ones((9, 9), np.uint8)), (9, 9), 0)[..., None] / 255.0
-    out = np.clip(out + np.random.default_rng(1).normal(0, 5, out.shape) * g, 0, 255).astype(np.uint8)
-    im = armor_plate(Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB)))
-    tw = round(H * 16 / 9)
-    x = (W - tw) // 2
-    im = im.crop((x, 0, x + tw, H)).resize((3840, 2160), Image.LANCZOS)
-    im = im.filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
-    im.save(os.path.join(OUT, "wallpaper.png"), optimize=True)
+    """4K wallpaper: the HammerDeck emblem (source/emblem.png) centred on a carbon-fibre
+    background with red circuit traces, a red glow and embers."""
+    import math
+    import random
+    from PIL import ImageDraw
+    W, H = 3840, 2160
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    cell = 26
+    cx, cy = (x // cell).astype(int), (y // cell).astype(int)
+    fx, fy = (x % cell) / cell, (y % cell) / cell
+    shade = np.where(((cx + cy) % 2) == 0, np.sin(fy * math.pi), np.sin(fx * math.pi))
+    base = 8 + shade * 8 + np.random.default_rng(1).normal(0, 1.1, shade.shape)
+    v = np.clip(1 - 0.8 * (((x - W / 2) / W) ** 2 + ((y - H * 0.47) / H) ** 2 * 1.4), 0.22, 1)
+    arr = np.stack([base * 1.06, base, base * 1.08], -1) * v[..., None]
+    img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).convert("RGBA")
+    rng = random.Random(5)
+    tr = Image.new("RGBA", (W, H))
+    d = ImageDraw.Draw(tr)
+    for side in (-1, 1):                       # circuit traces on both sides
+        for _ in range(14):
+            yy = rng.randint(300, 1850)
+            xx = W / 2 + side * rng.randint(900, 1250)
+            pts = [(xx, yy)]
+            for _ in range(rng.randint(2, 4)):
+                L = rng.randint(120, 420)
+                xx += side * L
+                if rng.random() < 0.5:
+                    yy += rng.choice([-1, 1]) * L * 0.6
+                pts.append((xx, yy))
+            a = rng.randint(60, 170)
+            d.line(pts, fill=(255, 30, 36, a), width=rng.choice([2, 3, 4]))
+            ex, ey = pts[-1]
+            d.ellipse((ex - 7, ey - 7, ex + 7, ey + 7), fill=(255, 60, 60, a))
+    img.alpha_composite(tr.filter(ImageFilter.GaussianBlur(5)))
+    img.alpha_composite(tr)
+    bloom = Image.new("RGBA", (W, H))
+    ImageDraw.Draw(bloom).ellipse((W * 0.24, H * 0.1, W * 0.76, H * 0.9), fill=(190, 0, 8, 150))
+    img.alpha_composite(bloom.filter(ImageFilter.GaussianBlur(300)))
+    em = Image.new("RGBA", (W, H))
+    d = ImageDraw.Draw(em)
+    for _ in range(160):                      # embers
+        ex, ey = rng.gauss(W / 2, 800), rng.gauss(H * 0.55, 450)
+        r = rng.choice([2, 2, 3, 4, 5])
+        d.ellipse((ex - r, ey - r, ex + r, ey + r), fill=(255, rng.randint(40, 120), 40, rng.randint(90, 230)))
+    img.alpha_composite(em.filter(ImageFilter.GaussianBlur(1.2)))
+    e = Image.open(os.path.join(SRC, "emblem.png")).convert("RGBA")
+    s = 1240 / e.height
+    e = e.resize((int(e.width * s), int(e.height * s)), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2, 50, 2))
+    ex, ey = (W - e.width) // 2, int(H * 0.47 - e.height / 2)
+    for colour, off, blur in (((0, 0, 0, 200), (18, 26), 30), ((230, 20, 30, 140), (0, 0), 45)):
+        layer = Image.new("RGBA", (W, H))
+        layer.paste(colour, (ex + off[0], ey + off[1]), e.getchannel("A"))
+        img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(blur)))
+    img.alpha_composite(e, (ex, ey))
+    img.convert("RGB").save(os.path.join(OUT, "wallpaper.png"), optimize=True)
 
 
 # ------------------------------------------------------------------ videos

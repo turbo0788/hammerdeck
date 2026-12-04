@@ -76,15 +76,16 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 | Sleep video (1 s) | Steam Gamemode suspend |
 | Welcome banner | Every new terminal |
 
-**How the artwork is made:** the Gemini originals live in `branding/source/`:
+**How the artwork is made:** the originals live in `branding/source/`:
 
 | File | What it is |
 |---|---|
-| `asset-sheet.jpg` | The full asset sheet |
-| `wallpaper.jpg` | The wallpaper artwork |
-| `boot-video.mp4` | The boot animation |
+| `asset-sheet.jpg` | Gemini asset sheet (HD shield + HAMMERDECK OS lettering) |
+| `boot-video.mp4` | Gemini boot animation |
+| `emblem-sheet.png` | Adobe Firefly sheet with the hammer + handheld emblem |
+| `emblem.png` | That emblem cut out, with the hammer handle re-angled so both halves line up |
 
-`python3 branding/prepare_assets.py` cuts out the logo and lettering, removes the Steam Deck details from the wallpaper and the video, and writes the finished files to `build_files/branding/`. Commit and push, and the next build uses them.
+`python3 branding/prepare_assets.py` cuts out the logo and lettering, removes the Steam Deck from the video, builds the wallpaper around `emblem.png`, and writes the finished files to `build_files/branding/`. Commit and push, and the next build uses them.
 
 **To swap in new artwork:** replace a file in `branding/source/` and re-run the script, adjusting the crop boxes in it if the layout changed. You can also drop a finished file straight into `build_files/branding/` with the same name.
 
