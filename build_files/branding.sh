@@ -31,6 +31,24 @@ install -Dm644 "$B/hammerdeck-logo.svg" /usr/share/icons/hicolor/scalable/apps/h
 install -Dm644 "$B/hammerdeck-logo.png" /usr/share/icons/hicolor/256x256/apps/hammerdeck-logo.png
 install -Dm644 "$B/hammerdeck-logo.png" /usr/share/pixmaps/hammerdeck-logo.png
 
+### 2b. Replace Bazzite's logo in KDE (loading screen after login, start-menu button, icons)
+gzip -9 -n -c "$B/hammerdeck-logo-square.svg" > /tmp/hammerdeck-logo.svgz
+for f in /usr/share/plasma/look-and-feel/*/contents/splash/images/bazzite_logo.svgz; do
+    if [[ -f "$f" ]]; then cp -f /tmp/hammerdeck-logo.svgz "$f"; fi
+done
+rm -f /tmp/hammerdeck-logo.svgz
+find /usr/share/icons /usr/share/pixmaps -type f \
+    \( -name 'bazzite-logo*' -o -name 'distributor-logo*' -o -name 'start-here*' \) 2>/dev/null |
+while read -r f; do
+    case "$f" in
+        *white*.svg|*symbolic*.svg) cp -f "$B/hammerdeck-logo-white.svg" "$f" ;;
+        *.svg)                      cp -f "$B/hammerdeck-logo-square.svg" "$f" ;;
+        *.svgz)                     gzip -9 -n -c "$B/hammerdeck-logo-square.svg" > "$f" ;;
+        *.png)                      cp -f "$B/hammerdeck-logo.png" "$f" ;;
+    esac
+done
+gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
+
 ### 3. Wallpaper (desktop, lock screen and login screen all use convergence.jxl)
 dnf5 install -y libjxl-utils
 install -Dm644 "$B/wallpaper.png" /usr/share/wallpapers/HammerDeck/contents/images/3840x2160.png

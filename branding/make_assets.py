@@ -6,6 +6,8 @@ Builds every HammerDeck artwork file from the three source SVGs in this folder
 (hammer.svg, anvil.svg, glow.svg, sparks.svg):
 
   ../build_files/branding/hammerdeck-logo.svg / .png ... app / About-screen icon
+  ../build_files/branding/hammerdeck-logo-square.svg ... KDE loading screen, start menu
+  ../build_files/branding/hammerdeck-logo-white.svg .... white logo variant
   ../build_files/branding/watermark.png ................ boot splash logo (bottom of the boot screen)
   ../build_files/branding/wallpaper.png ................ 3840x2160 desktop / login / lock screen
   ../build_files/branding/startup.webm ................. Steam Gamemode boot video (1280x800, 4 s)
@@ -173,8 +175,20 @@ def wordmark(height, underline=1.0):
 
 # ---------------------------------------------------------------- static assets
 def make_icon():
-    open(os.path.join(OUT, "hammerdeck-logo.svg"), "w").write(
-        open(os.path.join(HERE, "logo.svg")).read())
+    logo_svg = open(os.path.join(HERE, "logo.svg")).read()
+    open(os.path.join(OUT, "hammerdeck-logo.svg"), "w").write(logo_svg)
+    # Square version (for KDE's loading screen and the start-menu button)
+    square = re.sub(r'viewBox="[^"]*" width="\d+" height="\d+"',
+                    'viewBox="16 -10 480 480" width="480" height="480"', logo_svg, count=1)
+    open(os.path.join(OUT, "hammerdeck-logo-square.svg"), "w").write(square)
+    # All-white version (for places that use a white "symbolic" logo)
+    body = re.search(r"<svg[^>]*>(.*)</svg>", square, re.S).group(1)
+    white = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 -10 480 480" width="480" height="480">'
+             '<defs><filter id="w"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0"/></filter>'
+             '<mask id="cut"><rect x="-100" y="-100" width="700" height="700" fill="#fff"/>'
+             '<path d="M206 148 L292 200 L206 252 Z" fill="#000" transform="rotate(-18 236 250) translate(0 20)"/></mask></defs>'
+             f'<g mask="url(#cut)"><g filter="url(#w)">{body}</g></g></svg>')
+    open(os.path.join(OUT, "hammerdeck-logo-white.svg"), "w").write(white)
     p = Pieces(2.0)
     logo = crop_logo(p.logo(), 2.0)
     side = max(logo.size)
