@@ -8,25 +8,37 @@ Window.SetBackgroundBottomColor(0, 0, 0);
 NFRAMES = 120;
 LOOP_FIRST = 100;
 
-sw = Window.GetWidth();
-sh = Window.GetHeight();
-scale = sw / 960;
-if (sh / 540 > scale) scale = sh / 540;
-fw = Math.Int(960 * scale + 0.5);
-fh = Math.Int(540 * scale + 0.5);
+# The screen size can change during boot (when the graphics driver takes over,
+# or in a VM when the window resizes), so the size and centring are worked out
+# again for every frame instead of once at the start.
+fun layout() {
+    global.sw = Window.GetWidth();
+    global.sh = Window.GetHeight();
+    sc = global.sw / 960;
+    if (global.sh / 540 > sc) sc = global.sh / 540;
+    global.fw = Math.Int(960 * sc + 0.5);
+    global.fh = Math.Int(540 * sc + 0.5);
+    global.anim.SetX(Window.GetX() + Math.Int((global.sw - global.fw) / 2));
+    global.anim.SetY(Window.GetY() + Math.Int((global.sh - global.fh) / 2));
+}
 
 anim = Sprite();
-anim.SetX(Window.GetX() + Math.Int((sw - fw) / 2));
-anim.SetY(Window.GetY() + Math.Int((sh - fh) / 2));
 anim.SetZ(0);
+layout();
 
 pos = 0;
 step = 1;
 tick = 0;
 
 fun show_frame(n) {
+    layout();
     img = Image("frame-" + n + ".png");
     global.anim.SetImage(img.Scale(global.fw, global.fh));
+    if (global.box_img) {
+        global.box_x = Window.GetX() + Math.Int((global.sw - global.box_img.GetWidth()) / 2);
+        global.box_y = Window.GetY() + Math.Int(global.sh * 0.80);
+        global.box.SetPosition(global.box_x, global.box_y, 10);
+    }
 }
 show_frame(0);
 
