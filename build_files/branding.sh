@@ -87,6 +87,59 @@ if [[ -f "$MOTD" ]]; then
     sed -i '/\[Report an issue\]/i - **** [HammerDeck on GitHub](https://github.com/turbo0788/hammerdeck)' "$MOTD"
 fi
 
+### 5b. Replace Bazzite's name in places people see it (display text only)
+# Internal names (ID=bazzite, image-info.json, bazzite-* files, ujust) are left alone on purpose:
+# Bazzite's own tools rely on them.
+echo "ghcr.io/turbo0788/${HD_IMAGE}:latest" > /usr/share/hammerdeck/image-name
+install -Dm644 "$B/hammerdeck-logo-512.png" /usr/share/pixmaps/hammerdeck-logo-512.png
+
+# KDE "About this System" (has its own name/logo/website settings)
+ABOUT=/etc/xdg/kcm-about-distrorc
+if [[ -f "$ABOUT" ]]; then
+    sed -i -E \
+        -e 's|^Name=.*|Name=HammerDeck|' \
+        -e 's|^Website=.*|Website=https://github.com/turbo0788/hammerdeck|' \
+        -e 's|^LogoPath=.*|LogoPath=/usr/share/pixmaps/hammerdeck-logo-512.png|' \
+        "$ABOUT"
+else
+    printf '[General]\nName=HammerDeck\nWebsite=https://github.com/turbo0788/hammerdeck\nLogoPath=/usr/share/pixmaps/hammerdeck-logo-512.png\n' > "$ABOUT"
+fi
+
+# Welcome app shown to new users ("Bazzite Portal")
+if [[ -f /usr/share/yafti/yafti.yml ]]; then
+    sed -i \
+        -e 's/^title: Bazzite Portal$/title: HammerDeck Portal/' \
+        -e 's/description: "Get to know Bazzite"/description: "Get to know HammerDeck (built on Bazzite)"/' \
+        /usr/share/yafti/yafti.yml
+fi
+PORTAL=/etc/skel/.config/autostart/bazzite-portal.desktop
+if [[ -f "$PORTAL" ]]; then
+    sed -i -E \
+        -e 's/^Name(\[[a-z_A-Z]+\])?=.*/Name\1=HammerDeck Portal/' \
+        -e 's/^Comment=.*/Comment=Helps you set up HammerDeck/' \
+        -e '/^Comment\[[a-z_A-Z]+\]=/d' \
+        "$PORTAL"
+fi
+
+# fastfetch: HD shield logo, HammerDeck image name, red colours
+FF=/usr/share/ublue-os/bazzite/fastfetch.jsonc
+if [[ -f "$FF" ]]; then
+    sed \
+        -e 's|/usr/share/ublue-os/bazzite/logo.txt|/usr/share/hammerdeck/logo.txt|' \
+        -e 's|/usr/libexec/bazzite-fetch-image|/usr/libexec/hammerdeck/fetch-image|' \
+        -e 's|"1": "94"|"1": "91"|' -e 's|"2": "47"|"2": "97"|' -e 's|"3": "95"|"3": "37"|' \
+        -e 's|"light_blue"|"red"|g' -e 's|"magenta"|"white"|g' \
+        "$FF" > /usr/share/hammerdeck/fastfetch.jsonc
+fi
+
+# Default computer name: "hammerdeck" for new installs, and once for machines still called "bazzite"
+if grep -q '^DEFAULT_HOSTNAME=' /usr/lib/os-release; then
+    sed -i 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="hammerdeck"/' /usr/lib/os-release
+else
+    echo 'DEFAULT_HOSTNAME="hammerdeck"' >> /usr/lib/os-release
+fi
+systemctl enable hammerdeck-hostname.service
+
 ### 6. Boot splash logo (bottom of the boot screen)
 install -Dm644 "$B/watermark.png" /usr/share/plymouth/themes/spinner/watermark.png
 

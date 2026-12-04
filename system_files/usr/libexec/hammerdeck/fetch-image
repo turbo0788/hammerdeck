@@ -1,0 +1,3 @@
+#!/usr/bin/bash
+# Prints the HammerDeck image this machine runs (used by fastfetch).
+cat /usr/share/hammerdeck/image-name 2>/dev/null || echo "hammerdeck"

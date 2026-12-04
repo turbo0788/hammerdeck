@@ -1,0 +1,11 @@
+[Unit]
+Description=HammerDeck: replace the default "bazzite" computer name (one time)
+After=systemd-hostnamed.service
+ConditionPathExists=!/var/lib/hammerdeck/hostname-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/hammerdeck/set-hostname.sh
+
+[Install]
+WantedBy=multi-user.target

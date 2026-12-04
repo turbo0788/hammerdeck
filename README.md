@@ -90,6 +90,29 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 
 **Keep Valve's Steam Deck out of the artwork.** A recognizable Steam Deck in the branding, combined with the "Deck" name, could look like an official Valve product.
 
+### Where "Bazzite" was replaced, and where it stays on purpose
+
+Replaced with HammerDeck (display text only, safe):
+
+| Where | What changed |
+|---|---|
+| OS name | About screen, boot menu, `fastfetch` |
+| KDE "About this System" | Name, logo, website |
+| Welcome app | Now "HammerDeck Portal" |
+| `fastfetch` | HD shield ASCII logo in red, HammerDeck image name |
+| Terminal welcome banner | Says Welcome to HammerDeck |
+| Logos | Boot screen, KDE loading screen, start-menu button |
+| Computer name | `hammerdeck` on new installs. Existing machines still called "bazzite" are renamed once; a name you picked yourself is never touched |
+
+Left as Bazzite on purpose:
+
+| What | Why |
+|---|---|
+| The internal system ID (`ID=bazzite`), `/usr/share/ublue-os/image-info.json` and `bazzite-*` file names | Updates, `ujust` and hardware fixes check for these, so changing them could break things |
+| Text inside `ujust` commands | The messages are mixed in with the logic |
+| Bazzite news popups | They're real news about the system HammerDeck is built on |
+| Links to Bazzite docs, Discord and forums | That's where real support for the base system lives |
+
 To turn the Steam videos off on a machine: `ujust configure-override-videos disable`.
 
 ## Day-to-day changes
