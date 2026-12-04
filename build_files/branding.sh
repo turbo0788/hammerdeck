@@ -32,7 +32,7 @@ install -Dm644 "$B/hammerdeck-logo.png" /usr/share/icons/hicolor/256x256/apps/ha
 install -Dm644 "$B/hammerdeck-logo.png" /usr/share/pixmaps/hammerdeck-logo.png
 
 ### 2b. Replace Bazzite's logo in KDE (loading screen after login, start-menu button, icons)
-gzip -9 -n -c "$B/hammerdeck-logo-square.svg" > /tmp/hammerdeck-logo.svgz
+gzip -9 -n -c "$B/hammerdeck-logo.svg" > /tmp/hammerdeck-logo.svgz
 for f in /usr/share/plasma/look-and-feel/*/contents/splash/images/bazzite_logo.svgz; do
     if [[ -f "$f" ]]; then cp -f /tmp/hammerdeck-logo.svgz "$f"; fi
 done
@@ -42,8 +42,8 @@ find /usr/share/icons /usr/share/pixmaps -type f \
 while read -r f; do
     case "$f" in
         *white*.svg|*symbolic*.svg) cp -f "$B/hammerdeck-logo-white.svg" "$f" ;;
-        *.svg)                      cp -f "$B/hammerdeck-logo-square.svg" "$f" ;;
-        *.svgz)                     gzip -9 -n -c "$B/hammerdeck-logo-square.svg" > "$f" ;;
+        *.svg)                      cp -f "$B/hammerdeck-logo.svg" "$f" ;;
+        *.svgz)                     gzip -9 -n -c "$B/hammerdeck-logo.svg" > "$f" ;;
         *.png)                      cp -f "$B/hammerdeck-logo.png" "$f" ;;
     esac
 done

@@ -64,19 +64,31 @@ To go back to plain Bazzite, pick the previous entry in the boot menu.
 
 ## Branding
 
-HammerDeck's look is red and black, with a war hammer that has a play button on its head, striking an anvil.
+HammerDeck's look is red and black with chrome lettering. The main logo is the **HD shield** with a hammer through it. The artwork was made with Google Gemini and cleaned up in `branding/prepare_assets.py`.
 
 | What | Where it shows |
 |---|---|
 | Name "HammerDeck" | About screen, `fastfetch`, boot menu |
-| Logo | About screen, app icon (`hammerdeck-logo`) |
+| HD shield logo | About screen, start-menu button, KDE loading screen, app icon (`hammerdeck-logo`) |
 | Wallpaper | Desktop, lock screen, login screen |
-| Boot splash logo | Bottom of the screen while the machine starts |
-| Boot video (4 s, with an anvil clang) | Steam Gamemode startup |
+| Boot splash (shield + HAMMERDECK OS) | Bottom of the screen while the machine starts |
+| Boot video (5 s, lightning + "BOOTING SYSTEM") | Steam Gamemode startup |
 | Sleep video (1 s) | Steam Gamemode suspend |
 | Welcome banner | Every new terminal |
 
-**To change the artwork:** edit the SVGs in `branding/` (`hammer.svg`, `anvil.svg`, `glow.svg`, `sparks.svg`), then run `python3 branding/make_assets.py`. It rebuilds everything in `build_files/branding/`. Commit and push, and the next build uses it. You can also replace any file in `build_files/branding/` directly with your own, as long as you keep the same name and size.
+**How the artwork is made:** the Gemini originals live in `branding/source/`:
+
+| File | What it is |
+|---|---|
+| `asset-sheet.jpg` | The full asset sheet |
+| `wallpaper.jpg` | The wallpaper artwork |
+| `boot-video.mp4` | The boot animation |
+
+`python3 branding/prepare_assets.py` cuts out the logo and lettering, removes the Steam Deck details from the wallpaper and the video, and writes the finished files to `build_files/branding/`. Commit and push, and the next build uses them.
+
+**To swap in new artwork:** replace a file in `branding/source/` and re-run the script, adjusting the crop boxes in it if the layout changed. You can also drop a finished file straight into `build_files/branding/` with the same name.
+
+**Keep Valve's Steam Deck out of the artwork.** A recognizable Steam Deck in the branding, combined with the "Deck" name, could look like an official Valve product.
 
 To turn the Steam videos off on a machine: `ujust configure-override-videos disable`.
 
