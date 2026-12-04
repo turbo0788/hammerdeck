@@ -6,10 +6,12 @@ files the image build uses (build_files/branding/).
 Sources (branding/source/):
   asset-sheet.jpg ... Gemini "Branding & OS utility assets" sheet. The HD shield
                       and the HAMMERDECK OS lettering are cut out of its center.
-  emblem-sheet.png .. Adobe Firefly asset sheet with the hammer + handheld emblem.
-  emblem.png ........ that emblem cut out (transparent), with the hammer handle
-                      re-angled so its two halves line up. Made once from the sheet;
-                      the wallpaper is built around it.
+  wallpaper.png ..... finished wallpaper artwork (2576x1438), assembled once by hand:
+                      the Gemini hammer + HD + HAMMERDECK wallpaper with its Steam Deck
+                      parts painted out, and the handheld's controls replaced with the
+                      right end (Y/X/B/A, stick, grip light) and red D-pad of the Adobe
+                      Firefly handheld from emblem-sheet.png.
+  emblem-sheet.png .. Adobe Firefly sheet the handheld controls came from.
   boot-video.mp4 .... Gemini boot animation (10 s). Trimmed to the last 5.3 s,
                       and the handheld that slides in at 4.5 s is covered with a
                       mirrored copy of the right side of each frame.
@@ -19,7 +21,7 @@ Outputs (build_files/branding/):
   hammerdeck-logo.svg ............. same, wrapped as SVG (square)
   hammerdeck-logo-white.svg ....... white silhouette version
   watermark.png ................... boot splash: shield + HAMMERDECK OS
-  wallpaper.png ................... 3840x2160 desktop / login / lock screen (emblem.png)
+  wallpaper.png ................... 3840x2160 desktop / login / lock screen (from source/wallpaper.png)
   startup.webm .................... Steam Gamemode boot video
   suspend.webm .................... Steam sleep animation (450x450, 1 s)
 
@@ -142,61 +144,14 @@ def make_logos(shield, word):
 
 # ------------------------------------------------------------------ wallpaper
 def make_wallpaper():
-    """4K wallpaper: the HammerDeck emblem (source/emblem.png) centred on a carbon-fibre
-    background with red circuit traces, a red glow and embers."""
-    import math
-    import random
-    from PIL import ImageDraw
-    W, H = 3840, 2160
-    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
-    cell = 26
-    cx, cy = (x // cell).astype(int), (y // cell).astype(int)
-    fx, fy = (x % cell) / cell, (y % cell) / cell
-    shade = np.where(((cx + cy) % 2) == 0, np.sin(fy * math.pi), np.sin(fx * math.pi))
-    base = 8 + shade * 8 + np.random.default_rng(1).normal(0, 1.1, shade.shape)
-    v = np.clip(1 - 0.8 * (((x - W / 2) / W) ** 2 + ((y - H * 0.47) / H) ** 2 * 1.4), 0.22, 1)
-    arr = np.stack([base * 1.06, base, base * 1.08], -1) * v[..., None]
-    img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).convert("RGBA")
-    rng = random.Random(5)
-    tr = Image.new("RGBA", (W, H))
-    d = ImageDraw.Draw(tr)
-    for side in (-1, 1):                       # circuit traces on both sides
-        for _ in range(14):
-            yy = rng.randint(300, 1850)
-            xx = W / 2 + side * rng.randint(900, 1250)
-            pts = [(xx, yy)]
-            for _ in range(rng.randint(2, 4)):
-                L = rng.randint(120, 420)
-                xx += side * L
-                if rng.random() < 0.5:
-                    yy += rng.choice([-1, 1]) * L * 0.6
-                pts.append((xx, yy))
-            a = rng.randint(60, 170)
-            d.line(pts, fill=(255, 30, 36, a), width=rng.choice([2, 3, 4]))
-            ex, ey = pts[-1]
-            d.ellipse((ex - 7, ey - 7, ex + 7, ey + 7), fill=(255, 60, 60, a))
-    img.alpha_composite(tr.filter(ImageFilter.GaussianBlur(5)))
-    img.alpha_composite(tr)
-    bloom = Image.new("RGBA", (W, H))
-    ImageDraw.Draw(bloom).ellipse((W * 0.24, H * 0.1, W * 0.76, H * 0.9), fill=(190, 0, 8, 150))
-    img.alpha_composite(bloom.filter(ImageFilter.GaussianBlur(300)))
-    em = Image.new("RGBA", (W, H))
-    d = ImageDraw.Draw(em)
-    for _ in range(160):                      # embers
-        ex, ey = rng.gauss(W / 2, 800), rng.gauss(H * 0.55, 450)
-        r = rng.choice([2, 2, 3, 4, 5])
-        d.ellipse((ex - r, ey - r, ex + r, ey + r), fill=(255, rng.randint(40, 120), 40, rng.randint(90, 230)))
-    img.alpha_composite(em.filter(ImageFilter.GaussianBlur(1.2)))
-    e = Image.open(os.path.join(SRC, "emblem.png")).convert("RGBA")
-    s = 1240 / e.height
-    e = e.resize((int(e.width * s), int(e.height * s)), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2, 50, 2))
-    ex, ey = (W - e.width) // 2, int(H * 0.47 - e.height / 2)
-    for colour, off, blur in (((0, 0, 0, 200), (18, 26), 30), ((230, 20, 30, 140), (0, 0), 45)):
-        layer = Image.new("RGBA", (W, H))
-        layer.paste(colour, (ex + off[0], ey + off[1]), e.getchannel("A"))
-        img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(blur)))
-    img.alpha_composite(e, (ex, ey))
-    img.convert("RGB").save(os.path.join(OUT, "wallpaper.png"), optimize=True)
+    """4K wallpaper from source/wallpaper.png (see the notes at the top of this file)."""
+    im = Image.open(os.path.join(SRC, "wallpaper.png")).convert("RGB")
+    W, H = im.size
+    tw = round(H * 16 / 9)
+    x = (W - tw) // 2
+    im = im.crop((x, 0, x + tw, H)).resize((3840, 2160), Image.LANCZOS)
+    im = im.filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
+    im.save(os.path.join(OUT, "wallpaper.png"), optimize=True)
 
 
 # ------------------------------------------------------------------ videos
