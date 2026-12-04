@@ -81,11 +81,12 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 | File | What it is |
 |---|---|
 | `asset-sheet.jpg` | Gemini asset sheet (HD shield + HAMMERDECK OS lettering) |
-| `boot-video.mp4` | Gemini boot animation |
+| `boot-video.mp4` | Gemini animation used for the Steam Gaming Mode startup video |
+| `boot-splash.mp4` | Gemini animation used for the boot screen (the Steam Deck icon in it is redrawn as a generic handheld) |
 | `wallpaper.png` | Finished wallpaper artwork: the Gemini HAMMERDECK wallpaper with the Steam Deck parts removed and the Adobe Firefly handheld's controls (Y/X/B/A, stick, grip light, D-pad) put in. Assembled once by hand. |
 | `emblem-sheet.png` | The Adobe Firefly sheet those controls came from |
 
-`python3 branding/prepare_assets.py` cuts out the logo and lettering, removes the Steam Deck from the video, scales the wallpaper to 4K, and writes the finished files to `build_files/branding/`. Commit and push, and the next build uses them.
+`python3 branding/prepare_assets.py` cuts out the logo and lettering, removes the Steam Deck from the video, scales the wallpaper to 4K, and writes the finished files to `build_files/branding/`. `python3 branding/make_bootsplash.py` turns `boot-splash.mp4` into the boot screen frames (`build_files/branding/plymouth/`); the boot screen theme itself is in `build_files/plymouth/`. Commit and push, and the next build uses them.
 
 **To swap in new artwork:** replace a file in `branding/source/` and re-run the script, adjusting the crop boxes in it if the layout changed. You can also drop a finished file straight into `build_files/branding/` with the same name.
 

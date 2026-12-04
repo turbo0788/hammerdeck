@@ -222,8 +222,22 @@ $KC set /etc/xdg/breezerc Common ShadowColor 150,12,20
 $KC set /etc/xdg/breezerc Common ShadowSize ShadowLarge
 $KC set /etc/xdg/breezerc Common ShadowStrength 230
 
-### 6. Boot splash logo (bottom of the boot screen)
+### 6. Boot screen
+# Fallback: if the animated theme can't be used, Bazzite's spinner theme shows our logo.
 install -Dm644 "$B/watermark.png" /usr/share/plymouth/themes/spinner/watermark.png
+
+# Animated HammerDeck boot screen (Plymouth "script" theme playing the boot video frames).
+T=/usr/share/plymouth/themes/hammerdeck
+install -d "$T"
+install -m644 /ctx/plymouth/hammerdeck.plymouth /ctx/plymouth/hammerdeck.script "$T/"
+install -m644 "$B"/plymouth/*.png "$T/"
+dnf5 install -y plymouth-plugin-script || true
+if ls /usr/lib64/plymouth/script.so >/dev/null 2>&1 && [[ -f "$T/frame-0.png" ]]; then
+    plymouth-set-default-theme hammerdeck
+    echo "Boot screen theme: $(plymouth-set-default-theme)"
+else
+    echo "WARNING: Plymouth script plugin missing - keeping the spinner boot screen"
+fi
 
 # The boot splash lives inside the initramfs, so rebuild it (same way Bazzite does).
 KVER="$(ls /usr/lib/modules | sort -V | tail -n1)"

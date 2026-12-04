@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=HammerDeck
+Description=HammerDeck animated boot screen
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/hammerdeck
+ScriptFile=/usr/share/plymouth/themes/hammerdeck/hammerdeck.script

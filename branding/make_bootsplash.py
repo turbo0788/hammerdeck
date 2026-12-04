@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""
+HammerDeck animated boot screen (Plymouth) from branding/source/boot-splash.mp4.
+
+The Gemini video (1280x720, 24 fps, 10 s) shows a Steam Deck icon at the top left
+from about 4 s on. Its controls are redrawn as a generic handheld (D-pad and stick
+on the left, four face buttons and stick on the right): the Deck's look is worked
+out from the frames themselves (the darkest value of each pixel over the last
+4.5 s, so passing lightning is left out), a new version of that look is drawn, and
+each frame gets the difference added. The lightning that crosses it stays.
+
+Output: build_files/branding/plymouth/frame-N.png (plus prompt.png and bullet.png
+for the disk-password box), 120 frames at 12 fps,
+960x540, 256 colours (keeps the boot image small). The Plymouth script plays
+them once and then keeps looping the last 1.7 s until the desktop is ready.
+
+Needs Pillow, numpy, ffmpeg. Run from the repo root: python3 branding/make_bootsplash.py
+"""
+import glob
+import os
+import shutil
+import subprocess
+import tempfile
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "source", "boot-splash.mp4")
+OUT = os.path.join(HERE, "..", "build_files", "branding", "plymouth")
+
+BOX = (230, 115, 460, 315)   # area around the handheld icon (x0, y0, x1, y1)
+APPEARS = 99                 # first frame (1-based) where the icon starts fading in
+
+
+def load_frames(tmp):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", SRC, os.path.join(tmp, "%03d.png")], check=True)
+    return sorted(glob.glob(os.path.join(tmp, "*.png")))
+
+
+def icon_strength(crops, bg, deck):
+    """How visible the icon is in each frame (0..1), by projecting onto the icon's look."""
+    d = (deck - bg)
+    sil = np.abs(d).max(axis=2) > 6
+    dd = d[sil].ravel()
+    out = []
+    for i, f in enumerate(crops):
+        if i + 1 < APPEARS:
+            out.append(0.0)
+            continue
+        v = (f - bg)[sil].ravel()
+        out.append(float(np.clip((v * dd).sum() / max((dd * dd).sum(), 1), 0, 1)))
+    return out
+
+
+def new_icon(deck):
+    """The icon with its side panels repainted as a generic handheld."""
+    H, W = deck.shape[:2]
+    S = 4
+    mk = Image.new("L", (W * S, H * S), 0)
+    d = ImageDraw.Draw(mk)
+    d.rounded_rectangle((30 * S, 64 * S, 191 * S, 126 * S), 10 * S, fill=255)
+    d.rectangle((61 * S, 0, 160 * S, H * S), fill=0)          # keep the screen
+    mk = mk.resize((W, H), Image.LANCZOS)
+    yy = np.arange(H)[:, None].repeat(W, 1).astype(np.float32)
+    t = np.clip((yy - 64) / 62, 0, 1)[..., None]
+    body = np.array([62, 52, 55], np.float32) * (1 - t) + np.array([34, 24, 27], np.float32) * t
+    body += np.random.default_rng(0).normal(0, 2.2, body.shape)
+
+    ov = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+    g = ImageDraw.Draw(ov)
+    red, dark = (215, 35, 45, 255), (26, 20, 22, 255)
+
+    def R(*v):
+        return tuple(round(x * S) for x in v)
+
+    def cross(cx, cy, a, b):
+        for r in ((cx - b, cy - a, cx + b, cy + a), (cx - a, cy - b, cx + a, cy + b)):
+            g.rectangle(R(*r), fill=red)
+        for r in ((cx - b + 1, cy - a + 1, cx + b - 1, cy + a - 1), (cx - a + 1, cy - b + 1, cx + a - 1, cy + b - 1)):
+            g.rectangle(R(*r), fill=dark)
+
+    def stick(cx, cy, r):
+        g.ellipse(R(cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2), fill=(40, 32, 35, 255))
+        g.ellipse(R(cx - r, cy - r, cx + r, cy + r), fill=dark, outline=red, width=S)
+        g.ellipse(R(cx - r + 3, cy - r + 3, cx + r - 3, cy + r - 3), fill=(50, 42, 45, 255))
+
+    cross(45.5, 81, 8, 3)
+    stick(45.5, 108, 7)
+    for dx, dy in ((0, -6), (-6, 0), (6, 0), (0, 6)):
+        g.ellipse(R(176 + dx - 3, 81 + dy - 3, 176 + dx + 3, 81 + dy + 3), fill=dark, outline=red, width=S)
+    stick(176, 108, 7)
+
+    glow = ov.filter(ImageFilter.GaussianBlur(3 * S)).resize((W, H), Image.LANCZOS)
+    ov = ov.resize((W, H), Image.LANCZOS)
+    M = np.array(mk, np.float32)[..., None] / 255
+    new = deck * (1 - M) + body * M
+    ga = np.array(glow).astype(np.float32)
+    new += ga[..., :3] * (ga[..., 3:] / 255) * 0.35 * M
+    oa = np.array(ov).astype(np.float32)
+    A = oa[..., 3:] / 255
+    new = new * (1 - A) + oa[..., :3] * A
+    return new, np.maximum(M[..., 0], A[..., 0])[..., None]
+
+
+def main():
+    tmp = tempfile.mkdtemp()
+    try:
+        paths = load_frames(tmp)
+        x0, y0, x1, y1 = BOX
+        crops = [np.array(Image.open(p).convert("RGB"))[y0:y1, x0:x1].astype(np.float32) for p in paths]
+        bg = np.mean(crops[0:30], axis=0)
+        deck = np.min(np.stack(crops[130:240]), axis=0)
+        alpha = icon_strength(crops, bg, deck)
+        new, P = new_icon(deck)
+        delta = (new - deck) * P
+
+        if os.path.isdir(OUT):
+            shutil.rmtree(OUT)
+        os.makedirs(OUT)
+        for k, i in enumerate(range(0, len(paths), 2)):          # 24 -> 12 fps
+            im = np.array(Image.open(paths[i]).convert("RGB")).astype(np.float32)
+            im[y0:y1, x0:x1] += delta * alpha[i]
+            fr = Image.fromarray(im.clip(0, 255).astype(np.uint8)).resize((960, 540), Image.LANCZOS)
+            fr = fr.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+            fr.save(os.path.join(OUT, f"frame-{k}.png"), optimize=True)
+        print("frames:", len(os.listdir(OUT)))
+    finally:
+        shutil.rmtree(tmp)
+
+
+def prompt_images():
+    """Password box and bullet as images, so they show even without Plymouth's text plugin."""
+    from PIL import ImageFont
+    font = None
+    for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf"):
+        if os.path.exists(f):
+            font = ImageFont.truetype(f, 26)
+            break
+    font = font or ImageFont.load_default()
+    W, H = 640, 120
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((2, 2, W - 3, H - 3), 14, fill=(12, 8, 10, 225), outline=(215, 35, 45, 255), width=3)
+    txt = "ENTER DISK PASSWORD"
+    tw = d.textlength(txt, font=font)
+    d.text(((W - tw) / 2, 18), txt, font=font, fill=(235, 235, 235, 255))
+    d.rounded_rectangle((40, 64, W - 40, 100), 8, fill=(30, 22, 25, 255), outline=(110, 30, 36, 255), width=2)
+    im.save(os.path.join(OUT, "prompt.png"))
+    b = Image.new("RGBA", (18, 18), (0, 0, 0, 0))
+    ImageDraw.Draw(b).ellipse((1, 1, 16, 16), fill=(235, 40, 50, 255))
+    b.save(os.path.join(OUT, "bullet.png"))
+
+
+if __name__ == "__main__":
+    main()
+    prompt_images()

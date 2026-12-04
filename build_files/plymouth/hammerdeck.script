@@ -1,0 +1,93 @@
+# HammerDeck boot screen: plays frame-0..frame-119 (12 fps) once, then keeps
+# looping the last part (frames 100..119, back and forth) until boot is done.
+# Also shows the disk-unlock password box and boot messages when needed.
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+NFRAMES = 120;
+LOOP_FIRST = 100;
+
+sw = Window.GetWidth();
+sh = Window.GetHeight();
+scale = sw / 960;
+if (sh / 540 > scale) scale = sh / 540;
+fw = Math.Int(960 * scale + 0.5);
+fh = Math.Int(540 * scale + 0.5);
+
+anim = Sprite();
+anim.SetX(Window.GetX() + Math.Int((sw - fw) / 2));
+anim.SetY(Window.GetY() + Math.Int((sh - fh) / 2));
+anim.SetZ(0);
+
+pos = 0;
+step = 1;
+tick = 0;
+
+fun show_frame(n) {
+    img = Image("frame-" + n + ".png");
+    global.anim.SetImage(img.Scale(global.fw, global.fh));
+}
+show_frame(0);
+
+fun refresh_callback() {
+    global.tick = global.tick + 1;
+    if (global.tick < 4) return;           # ~50 Hz refresh -> about 12 fps
+    global.tick = 0;
+    global.pos = global.pos + global.step;
+    if (global.pos >= global.NFRAMES) {
+        global.pos = global.NFRAMES - 2;
+        global.step = -1;
+    }
+    if (global.step < 0 && global.pos <= global.LOOP_FIRST) {
+        global.pos = global.LOOP_FIRST;
+        global.step = 1;
+    }
+    show_frame(global.pos);
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# ---- password prompt (encrypted disks) ----
+# Drawn from images (prompt.png, bullet.png) so it works without the text plugin.
+box_img = Image("prompt.png");
+box = Sprite(box_img);
+box.SetZ(10);
+box.SetOpacity(0);
+box_x = Window.GetX() + Math.Int((sw - box_img.GetWidth()) / 2);
+box_y = Window.GetY() + Math.Int(sh * 0.80);
+box.SetPosition(box_x, box_y, 10);
+bullet_img = Image("bullet.png");
+bullets_shown = 0;
+bullet_sprites[0] = Sprite();
+
+fun display_password_callback(prompt, bullets) {
+    global.box.SetOpacity(1);
+    n = bullets;
+    if (n > 24) n = 24;
+    for (i = 0; i < 24; i++) {
+        if (!global.bullet_sprites[i]) global.bullet_sprites[i] = Sprite(global.bullet_img);
+        global.bullet_sprites[i].SetPosition(global.box_x + 52 + i * 22, global.box_y + 73, 11);
+        if (i < n) global.bullet_sprites[i].SetOpacity(1);
+        else global.bullet_sprites[i].SetOpacity(0);
+    }
+}
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+fun display_normal_callback() {
+    global.box.SetOpacity(0);
+    for (i = 0; i < 24; i++) {
+        if (global.bullet_sprites[i]) global.bullet_sprites[i].SetOpacity(0);
+    }
+}
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+
+# ---- boot messages ----
+msg_sprite = Sprite();
+msg_sprite.SetZ(10);
+fun message_callback(text) {
+    m = Image.Text(text, 0.8, 0.8, 0.8);
+    global.msg_sprite.SetImage(m);
+    global.msg_sprite.SetX(Window.GetX() + Math.Int((global.sw - m.GetWidth()) / 2));
+    global.msg_sprite.SetY(Window.GetY() + global.sh - m.GetHeight() - 20);
+}
+Plymouth.SetMessageFunction(message_callback);
