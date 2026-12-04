@@ -105,20 +105,54 @@ else
     printf '[General]\nName=HammerDeck\nWebsite=https://github.com/turbo0788/hammerdeck\nLogoPath=/usr/share/pixmaps/hammerdeck-logo-512.png\n' > "$ABOUT"
 fi
 
-# Welcome app shown to new users ("Bazzite Portal")
-if [[ -f /usr/share/yafti/yafti.yml ]]; then
+# Bazzite Portal (welcome / settings app) -> HammerDeck Portal. Display text only.
+# Its window title is hard-coded in the app, so that edit is checked: if the edited
+# program doesn't parse, the original is put back.
+YP="$(command -v yafti_gtk.py || find /usr -name yafti_gtk.py -print -quit 2>/dev/null || true)"
+if [[ -n "$YP" && -f "$YP" ]]; then
+    cp -a "$YP" /tmp/yafti_gtk.py.orig
+    sed -i \
+        -e "s/^APP_TITLE = 'Bazzite Portal'\$/APP_TITLE = 'HammerDeck Portal'/" \
+        -e 's/^Name=Bazzite Portal$/Name=HammerDeck Portal/' \
+        -e 's/^Comment=Helps you setup Bazzite$/Comment=Helps you set up HammerDeck/' \
+        "$YP"
+    if ! python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$YP"; then
+        echo "HammerDeck: Portal edit didn't parse, keeping the original"
+        cp -a /tmp/yafti_gtk.py.orig "$YP"
+    fi
+    rm -f /tmp/yafti_gtk.py.orig
+fi
+for d in /usr/share/applications/io.github.ublue_os.yafti_gtk.desktop /etc/skel/.config/autostart/bazzite-portal.desktop; do
+    if [[ -f "$d" ]]; then
+        sed -i -E \
+            -e 's/^Name(\[[a-zA-Z_@]+\])?=.*/Name\1=HammerDeck Portal/' \
+            -e 's/^Comment=.*/Comment=Helps you set up HammerDeck/' \
+            -e '/^Comment\[[a-zA-Z_@]+\]=/d' \
+            -e 's/^Keywords=bazzite;/Keywords=hammerdeck;bazzite;/' \
+            "$d"
+    fi
+done
+# Portal icon -> HD shield
+find /usr/share/icons /usr/share/pixmaps -type f -name 'io.github.ublue_os.yafti_gtk*' 2>/dev/null |
+while read -r f; do
+    case "$f" in
+        *.svg) cp -f "$B/hammerdeck-logo.svg" "$f" ;;
+        *.png) cp -f "$B/hammerdeck-logo.png" "$f" ;;
+    esac
+done
+Y=/usr/share/yafti/yafti.yml
+if [[ -f "$Y" ]]; then
+    cp -a "$Y" /tmp/yafti.yml.orig
     sed -i \
         -e 's/^title: Bazzite Portal$/title: HammerDeck Portal/' \
         -e 's/description: "Get to know Bazzite"/description: "Get to know HammerDeck (built on Bazzite)"/' \
-        /usr/share/yafti/yafti.yml
-fi
-PORTAL=/etc/skel/.config/autostart/bazzite-portal.desktop
-if [[ -f "$PORTAL" ]]; then
-    sed -i -E \
-        -e 's/^Name(\[[a-z_A-Z]+\])?=.*/Name\1=HammerDeck Portal/' \
-        -e 's/^Comment=.*/Comment=Helps you set up HammerDeck/' \
-        -e '/^Comment\[[a-z_A-Z]+\]=/d' \
-        "$PORTAL"
+        -e 's/^  - title: "Manage Bazzite"$/  - title: "Manage HammerDeck"/' \
+        "$Y"
+    if ! python3 -c 'import yaml,sys; yaml.safe_load(open(sys.argv[1]))' "$Y"; then
+        echo "HammerDeck: Portal menu edit didn't parse, keeping the original"
+        cp -a /tmp/yafti.yml.orig "$Y"
+    fi
+    rm -f /tmp/yafti.yml.orig
 fi
 
 # fastfetch: HD shield logo, HammerDeck image name, red colours
