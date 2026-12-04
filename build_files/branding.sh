@@ -140,6 +140,54 @@ else
 fi
 systemctl enable hammerdeck-hostname.service
 
+### 7. HammerDeck desktop theme (KDE): colours, taskbar, window glow, Konsole
+TH=/ctx/theme
+KC="python3 $TH/kdeconf.py"
+
+# Global Theme: a copy of Valve's Vapor theme (same layout, splash and lock screen
+# behaviour Bazzite already uses) with HammerDeck's look settings swapped in.
+LNF_DIR=/usr/share/plasma/look-and-feel
+LNF="$LNF_DIR/com.hammerdeck.desktop"
+for base in com.valve.vapor.desktop org.kde.breezedark.desktop org.kde.breeze.desktop; do
+    if [[ -d "$LNF_DIR/$base" ]]; then
+        cp -a "$LNF_DIR/$base" "$LNF"
+        break
+    fi
+done
+mkdir -p "$LNF/contents/previews"
+rm -f "$LNF/metadata.desktop" "$LNF/contents/previews/"*
+install -m644 "$TH/lnf-metadata.json" "$LNF/metadata.json"
+install -m644 "$TH/lnf-defaults" "$LNF/contents/defaults"
+install -m644 "$TH/preview.png" "$TH/fullscreenpreview.jpg" "$LNF/contents/previews/"
+
+# Konsole profile: Valve's Vapor profile (fonts etc.) with the HammerDeck colours
+KP=/usr/share/konsole/HammerDeck.profile
+if [[ -f /usr/share/konsole/Vapor.profile ]]; then
+    cp /usr/share/konsole/Vapor.profile "$KP"
+else
+    printf '[General]\nParent=FALLBACK/\n' > "$KP"
+fi
+$KC set "$KP" Appearance ColorScheme HammerDeck
+$KC set "$KP" General Name HammerDeck
+
+# System-wide defaults (new users get these; existing users get them once via
+# /etc/xdg/autostart/hammerdeck-theme.desktop)
+$KC set /etc/xdg/kdeglobals KDE LookAndFeelPackage com.hammerdeck.desktop
+$KC set /etc/xdg/kdeglobals KDE widgetStyle Breeze
+$KC set /etc/xdg/kdeglobals General ColorScheme HammerDeck
+$KC set /etc/xdg/kdeglobals Icons Theme breeze-dark
+$KC set /etc/xdg/kdeglobals "Desktop Entry" DefaultProfile HammerDeck.profile
+$KC colors /etc/xdg/kdeglobals /usr/share/color-schemes/HammerDeck.colors
+$KC set /etc/xdg/konsolerc "Desktop Entry" DefaultProfile HammerDeck.profile
+$KC set /etc/xdg/plasmarc Theme name hammerdeck
+$KC set /etc/xdg/kwinrc org.kde.kdecoration2 library org.kde.breeze
+$KC set /etc/xdg/kwinrc org.kde.kdecoration2 theme Breeze
+$KC set /etc/xdg/ksplashrc KSplash Theme com.hammerdeck.desktop
+# Window glow: Breeze window shadows in deep red instead of black
+$KC set /etc/xdg/breezerc Common ShadowColor 150,12,20
+$KC set /etc/xdg/breezerc Common ShadowSize ShadowLarge
+$KC set /etc/xdg/breezerc Common ShadowStrength 230
+
 ### 6. Boot splash logo (bottom of the boot screen)
 install -Dm644 "$B/watermark.png" /usr/share/plymouth/themes/spinner/watermark.png
 

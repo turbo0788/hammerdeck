@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HammerDeck Theme
+Comment=Applies the HammerDeck desktop theme once for existing users
+Exec=/usr/libexec/hammerdeck/apply-theme.sh
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

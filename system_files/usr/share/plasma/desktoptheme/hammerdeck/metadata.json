@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [ { "Name": "HammerDeck" } ],
+        "Category": "",
+        "Description": "HammerDeck: red and black, built on Breeze",
+        "EnabledByDefault": true,
+        "Id": "hammerdeck",
+        "License": "LGPL",
+        "Name": "HammerDeck",
+        "Version": "1.0",
+        "Website": "https://github.com/turbo0788/hammerdeck"
+    },
+    "X-Plasma-API": "5.0"
+}

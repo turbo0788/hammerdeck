@@ -90,6 +90,31 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 
 **Keep Valve's Steam Deck out of the artwork.** A recognizable Steam Deck in the branding, combined with the "Deck" name, could look like an official Valve product.
 
+### Desktop theme
+
+The KDE desktop uses the **HammerDeck** Global Theme: Breeze's shapes in HammerDeck's red and black, so everything matches.
+
+| Part | Look |
+|---|---|
+| Colours (`HammerDeck.colors`) | Near-black backgrounds; red selections, focus and highlights |
+| Taskbar (Plasma theme `hammerdeck`) | Dark, with a red marker under the active app and the HD shield start button |
+| Window borders | Dark title bars, a deep-red glow around windows, red close button on hover |
+| Konsole | `HammerDeck` colour scheme, red and white on black |
+
+New users get it by default. Existing users get it **once** on their next desktop login, without touching their taskbar layout or wallpaper. After that it's normal KDE settings, so anyone can change it under System Settings → Colors & Themes.
+
+Files:
+
+| What | Where |
+|---|---|
+| Colours | `system_files/usr/share/color-schemes/HammerDeck.colors` |
+| Taskbar | `system_files/usr/share/plasma/desktoptheme/hammerdeck/` |
+| Konsole | `system_files/usr/share/konsole/HammerDeck.colorscheme` |
+| Global Theme settings and preview | `build_files/theme/` |
+| Install steps | Section 7 of `build_files/branding.sh` |
+
+To change a colour, edit the `.colors` file (`R,G,B` values) and keep `desktoptheme/hammerdeck/colors` the same.
+
 ### Where "Bazzite" was replaced, and where it stays on purpose
 
 Replaced with HammerDeck (display text only, safe):
