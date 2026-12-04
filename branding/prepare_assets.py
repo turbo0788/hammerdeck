@@ -7,8 +7,9 @@ Sources (branding/source/):
   asset-sheet.jpg ... Gemini "Branding & OS utility assets" sheet. The HD shield
                       and the HAMMERDECK OS lettering are cut out of its center.
   wallpaper.jpg ..... Gemini hammer + HD + HAMMERDECK artwork. The handheld's
-                      Steam Deck-specific parts (trackpad, pill buttons, speaker
-                      grilles, button letters) are painted out.
+                      Steam Deck parts (trackpad, pill buttons, speaker grilles) are
+                      painted out, and its right half (stick + buttons) is covered
+                      with a HammerDeck armour plate.
   boot-video.mp4 .... Gemini boot animation (10 s). Trimmed to the last 5.3 s,
                       and the handheld that slides in at 4.5 s is covered with a
                       mirrored copy of the right side of each frame.
@@ -147,6 +148,73 @@ def rrect(mask, x0, y0, x1, y1, r):
         cv2.circle(mask, c, r, 255, -1)
 
 
+def armor_plate(im):
+    """Cover the handheld's right half (where its stick and buttons were) with an
+    angular armour plate in the HammerDeck style, so nothing reads as a game console."""
+    import math
+    from PIL import ImageDraw
+    x0, y0, x1, y1 = 1678, 394, 1902, 758
+    pw, ph = x1 - x0, y1 - y0
+    rng = np.random.default_rng(7)
+    g = np.linspace(0, 1, ph)[:, None]
+    col = np.array([50, 50, 56]) * (1 - g)[..., None] + np.array([20, 20, 24]) * g[..., None]
+    col = np.repeat(col, pw, axis=1)
+    brush = cv2.GaussianBlur(rng.normal(0, 1, (ph, pw)).astype(np.float32), (0, 0), sigmaX=12, sigmaY=0.6)
+    col = col + brush[..., None] * 6 + rng.normal(0, 2.2, (ph, pw, 1))
+    plate = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).convert("RGBA")
+    d = ImageDraw.Draw(plate)
+    c, ins, s = 18, 16, 8
+    poly = [(ins + c, ins), (pw - ins - c, ins), (pw - ins, ins + c), (pw - ins, ph - ins - c),
+            (pw - ins - c, ph - ins), (ins + c, ph - ins), (ins, ph - ins - c), (ins, ins + c)]
+    d.polygon(poly, fill=(34, 34, 40, 255), outline=(10, 10, 12, 255))
+    glow = Image.new("RGBA", (pw, ph))
+    gd = ImageDraw.Draw(glow)
+    seam = [(ins + c + s, ins + s), (pw - ins - c - s, ins + s), (pw - ins - s, ins + c + s),
+            (pw - ins - s, ph - ins - c - s), (pw - ins - c - s, ph - ins - s), (ins + c + s, ph - ins - s),
+            (ins + s, ph - ins - c - s), (ins + s, ins + c + s)]
+    gd.line(seam + [seam[0]], fill=(230, 30, 40, 255), width=3)
+    cx, cy = pw // 2, 108
+
+    def hexagon(r):
+        return [(cx + r * math.cos(math.radians(60 * i + 30)), cy + r * math.sin(math.radians(60 * i + 30)))
+                for i in range(6)]
+    d.polygon(hexagon(40), fill=(22, 22, 26, 255), outline=(70, 70, 78, 255))
+    gd.polygon(hexagon(24), fill=(230, 30, 40, 255))
+    for i in range(5):
+        yy = 200 + i * 22
+        gd.polygon([(52, yy), (pw - 52, yy), (pw - 60, yy + 9), (60, yy + 9)], fill=(220, 28, 38, 255))
+    soft = glow.filter(ImageFilter.GaussianBlur(7))
+    plate.alpha_composite(soft)
+    plate.alpha_composite(soft)
+    plate.alpha_composite(glow)
+    ImageDraw.Draw(plate).polygon(hexagon(9), fill=(255, 150, 150, 255))
+    # wear: blotches, grain, scratches, bevel
+    reg = np.array(plate.convert("RGB")).astype(np.float32)
+    rng = np.random.default_rng(11)
+    blot = cv2.GaussianBlur(rng.normal(0, 1, (ph, pw)).astype(np.float32), (0, 0), 9)
+    blot = (blot - blot.min()) / (blot.max() - blot.min())
+    reg *= (0.82 + 0.25 * blot)[..., None]
+    reg += rng.normal(0, 3.5, reg.shape)
+    sc = np.zeros((ph, pw), np.uint8)
+    for _ in range(26):
+        x = int(rng.integers(0, pw)); y = int(rng.integers(0, ph))
+        L = int(rng.integers(8, 30)); a = rng.uniform(-0.6, 0.6)
+        cv2.line(sc, (x, y), (int(x + L * np.cos(a)), int(y + L * np.sin(a))), 255, 1)
+    reg += (sc[..., None] / 255.0) * 28
+    for i in range(5):
+        reg[i, :] += (5 - i) * 7
+        reg[ph - 1 - i, :] -= (5 - i) * 6
+    plate = Image.fromarray(np.clip(reg, 0, 255).astype(np.uint8))
+    m = Image.new("L", (pw, ph), 0)
+    md = ImageDraw.Draw(m)
+    md.rounded_rectangle((0, 0, pw - 1, ph - 1), radius=34, fill=255)
+    md.rectangle((0, 0, 40, ph), fill=255)
+    md.rectangle((0, ph - 40, pw, ph), fill=255)
+    im = im.copy()
+    im.paste(plate, (x0, y0), m.filter(ImageFilter.GaussianBlur(2)))
+    return im
+
+
 def make_wallpaper():
     orig = cv2.imread(os.path.join(SRC, "wallpaper.jpg"))
     img = orig.astype(np.float32)
@@ -186,7 +254,7 @@ def make_wallpaper():
     out = cv2.inpaint(np.clip(out, 0, 255).astype(np.uint8), small, 7, cv2.INPAINT_TELEA).astype(np.float32)
     g = cv2.GaussianBlur(cv2.dilate(total | small, np.ones((9, 9), np.uint8)), (9, 9), 0)[..., None] / 255.0
     out = np.clip(out + np.random.default_rng(1).normal(0, 5, out.shape) * g, 0, 255).astype(np.uint8)
-    im = Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
+    im = armor_plate(Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB)))
     tw = round(H * 16 / 9)
     x = (W - tw) // 2
     im = im.crop((x, 0, x + tw, H)).resize((3840, 2160), Image.LANCZOS)
