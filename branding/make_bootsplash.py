@@ -22,7 +22,8 @@ redrawn as a generic handheld (D-pad and stick on the left, four face buttons
 and stick on the right): the Deck's look is worked out from the frames
 themselves (the darkest value of each pixel over the last 4.5 s, so passing
 lightning is left out), a new version of that look is drawn, and each frame
-gets the difference added. The lightning that crosses it stays.
+gets the difference added. The lightning that crosses it stays. The video's
+misspelt "HAMMERDECK Linuk" line gets the "x" from "Linux OS" in place of its "k".
 
 Needs Pillow, numpy, ffmpeg. Run from the repo root: python3 branding/make_bootsplash.py
 """
@@ -115,6 +116,53 @@ def new_icon(deck):
     return new, np.maximum(M[..., 0], A[..., 0])[..., None]
 
 
+K_BOX = (700, 541, 714, 557)   # the "k" of the misspelt "HAMMERDECK Linuk" line (x0, y0, x1, y1)
+X_SHIFT = (63, 25)             # from there up-left to the "x" of "Linux OS" in the line above
+K_REF = 103                    # a frame (1-based) where both lines are clean and fully shown
+K_LAST = 200                   # after this the line fades into "SYSTEM OPERATIONAL": leave it
+
+
+def linux_fix(paths):
+    """Turns "Linuk" into "Linux": the k is painted out and the x from "Linux OS"
+    (same font and size) is put in its place. Returns the change for the k's box
+    and how strongly it applies to each frame (the line fades in and out)."""
+    import cv2
+    x0, y0, x1, y1 = K_BOX
+    dx, dy = X_SHIFT
+    ref = cv2.imread(paths[K_REF - 1])
+
+    def lettering(box):
+        bx0, by0, bx1, by1 = box
+        r = ref[by0:by1, bx0:bx1].astype(int)
+        m = np.zeros(ref.shape[:2], np.uint8)
+        m[by0:by1, bx0:bx1] = ((r.min(axis=2) > 70) & (r.max(axis=2) - r.min(axis=2) < 70)) * 255
+        return cv2.dilate(m, np.ones((3, 3), np.uint8))
+
+    R = ref.astype(np.float32)
+    mk = lettering(K_BOX)
+    no_k = cv2.inpaint(ref, mk, 3, cv2.INPAINT_TELEA).astype(np.float32)
+    xbox = (x0 - dx, y0 - dy, x1 - dx, y1 - dy)
+    mx = lettering(xbox)
+    no_x = cv2.inpaint(ref, mx, 3, cv2.INPAINT_TELEA).astype(np.float32)
+    x_add = (R - no_x)[xbox[1]:xbox[3], xbox[0]:xbox[2]] * (mx[xbox[1]:xbox[3], xbox[0]:xbox[2]] > 0)[..., None]
+    delta = no_k[y0:y1, x0:x1] + x_add - R[y0:y1, x0:x1]
+
+    # strength per frame: how much of the reference k is there (grey only, so
+    # red lightning passing over doesn't count)
+    k_ref = (R - no_k).min(axis=2)[y0:y1, x0:x1]
+    sel = mk[y0:y1, x0:x1] > 0
+    bg = R.min(axis=2)[y0:y1, x0:x1] - k_ref
+    strength = []
+    for n, p in enumerate(paths):
+        if n + 1 > K_LAST:
+            strength.append(0.0)
+            continue
+        f = cv2.imread(p).astype(np.float32).min(axis=2)[y0:y1, x0:x1]
+        s = ((f - bg)[sel] * k_ref[sel]).sum() / max((k_ref[sel] ** 2).sum(), 1)
+        strength.append(float(np.clip(s, 0, 1)))
+    return delta[..., ::-1], strength          # BGR -> RGB
+
+
 def startup_video():
     tmp = tempfile.mkdtemp()
     try:
@@ -126,12 +174,15 @@ def startup_video():
         alpha = icon_strength(crops, bg, deck)
         new, P = new_icon(deck)
         delta = (new - deck) * P
+        k_delta, k_strength = linux_fix(paths)
+        kx0, ky0, kx1, ky1 = K_BOX
         first = 97                                  # last 6 s (frames 97..240)
         out = os.path.join(tmp, "o")
         os.makedirs(out)
         for k, i in enumerate(range(first - 1, len(paths))):
             im = np.array(Image.open(paths[i]).convert("RGB")).astype(np.float32)
             im[y0:y1, x0:x1] += delta * alpha[i]
+            im[ky0:ky1, kx0:kx1] += k_delta * k_strength[i]
             Image.fromarray(im.clip(0, 255).astype(np.uint8)).save(os.path.join(out, f"f{k + 1:04d}.png"))
         start = (first - 1) / 24
         dur = (len(paths) - first + 1) / 24
@@ -165,7 +216,8 @@ def boot_frames():
 
 def _font(size):
     from PIL import ImageFont
-    rob = "/usr/share/fonts/truetype/google-fonts/ofl/roboto/Roboto[wdth,wght].ttf"
+    # Roboto variable font (google/fonts: ofl/roboto/Roboto[wdth,wght].ttf); HD_ROBOTO overrides the path
+    rob = os.environ.get("HD_ROBOTO", "/usr/share/fonts/truetype/google-fonts/ofl/roboto/Roboto[wdth,wght].ttf")
     if os.path.exists(rob):
         f = ImageFont.truetype(rob, size)
         f.set_variation_by_axes([700, 80])          # bold, a bit condensed
@@ -185,22 +237,56 @@ def shutdown_frames():
     tmp = tempfile.mkdtemp()
     try:
         paths = load_frames(tmp, BOOT_SRC)
-        # where the "BOOTING SYSTEM..." lettering is (light grey), from the calm last frame
-        calm = np.array(Image.open(paths[-1]).convert("RGB")).astype(int)
-        x0, y0, x1, y1 = 520, 520, 760, 552
-        mask = np.zeros(calm.shape[:2], np.uint8)
-        mask[y0:y1, x0:x1] = (calm[y0:y1, x0:x1].min(axis=2) > 120).astype(np.uint8) * 255
-        mask = cv2.dilate(mask, np.ones((5, 5), np.uint8))
-        ys, xs = np.nonzero(mask)
-        cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+        seq = list(range(len(paths) - 1, 96 - 1, -2))[:72]      # backwards from the end, 12 fps
+        # The "BOOTING SYSTEM..." lettering (light grey, about 213x16 px) drifts a few
+        # pixels during the video, so it is found again in every frame: a mask taken
+        # from one frame leaves bits of the old text showing in the others.
+        x0, y0, x1, y1 = 525, 518, 758, 552
+        k5 = np.ones((7, 7), np.uint8)
+
+        def lettering(bgr):
+            r = bgr[y0:y1, x0:x1].astype(int)
+            m = np.zeros(bgr.shape[:2], np.uint8)
+            m[y0:y1, x0:x1] = ((r.min(axis=2) > 110) & (r.max(axis=2) - r.min(axis=2) < 50)) * 255
+            return m
+
+        def faint(bgr):
+            """Dim lettering too (it fades in near the start of the video): thin
+            strokes that are greyer and brighter than what's right around them."""
+            r = bgr[y0:y1, x0:x1].astype(int)
+            lo = r.min(axis=2).astype(np.uint8)
+            top = cv2.morphologyEx(lo, cv2.MORPH_TOPHAT, np.ones((9, 9), np.uint8))
+            m = np.zeros(bgr.shape[:2], np.uint8)
+            m[y0:y1, x0:x1] = ((top > 18) & (r.max(axis=2) - r.min(axis=2) < 60)) * 255
+            return m
+
+        calm = lettering(cv2.imread(paths[-1]))
+        srcs = [cv2.imread(paths[i]) for i in seq]
+        masks = [cv2.dilate(lettering(b) | faint(b) | calm, k5) for b in srcs]
+        # centre of the lettering per frame; frames where it can't be measured (the
+        # flash, sparks across it) take the neighbours' value
+        centres = []
+        for b in srcs:
+            ys, xs = np.nonzero(lettering(b))
+            ok = len(xs) > 300 and 195 <= xs.max() - xs.min() <= 225 and 12 <= ys.max() - ys.min() <= 20
+            centres.append(((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2) if ok else None)
+        known = [k for k, c in enumerate(centres) if c]
+        for k, c in enumerate(centres):
+            if c is None:
+                a = max([j for j in known if j < k], default=None)
+                b = min([j for j in known if j > k], default=None)
+                a, b = (a if a is not None else b), (b if b is not None else a)
+                t = 0 if a == b else (k - a) / (b - a)
+                centres[k] = tuple(centres[a][n] * (1 - t) + centres[b][n] * t for n in (0, 1))
         font = _font(22)
         text = "SHUTTING DOWN..."
 
-        def retitle(path):
-            bgr = cv2.inpaint(cv2.imread(path), mask, 5, cv2.INPAINT_TELEA)
+        def retitle(bgr, mask, centre):
+            bgr = cv2.inpaint(bgr, mask, 5, cv2.INPAINT_TELEA)
             im = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
             d = ImageDraw.Draw(im)
             bb = d.textbbox((0, 0), text, font=font)
+            cx, cy = centre
             d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], cy - (bb[3] - bb[1]) / 2 - bb[1]), text,
                    font=font, fill=(214, 214, 218))
             return im
@@ -208,8 +294,7 @@ def shutdown_frames():
         if os.path.isdir(out):
             shutil.rmtree(out)
         os.makedirs(out)
-        seq = list(range(len(paths) - 1, 96 - 1, -2))[:72]      # backwards from the end, 12 fps
-        frames = [retitle(paths[i]).resize((960, 540), Image.LANCZOS) for i in seq]
+        frames = [retitle(b, m, c).resize((960, 540), Image.LANCZOS) for b, m, c in zip(srcs, masks, centres)]
         last = frames[-1]
         for k in range(1, 9):                                    # fade to black
             frames.append(Image.blend(last, Image.new("RGB", last.size), k / 8))
