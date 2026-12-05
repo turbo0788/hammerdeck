@@ -71,8 +71,8 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 | Name "HammerDeck" | About screen, `fastfetch`, boot menu |
 | HD shield logo | About screen, start-menu button, KDE loading screen, app icon (`hammerdeck-logo`) |
 | Wallpaper | Desktop, lock screen, login screen |
-| Boot splash (shield + HAMMERDECK OS) | Bottom of the screen while the machine starts |
-| Boot video (5 s, lightning + "BOOTING SYSTEM") | Steam Gamemode startup |
+| Boot screen (hammer strikes the anvil, "BOOTING SYSTEM" bar) | Full screen while the machine starts |
+| Startup video (6 s, lightning + "BOOTING SYSTEM") | Steam Gamemode startup |
 | Sleep video (1 s) | Steam Gamemode suspend |
 | Welcome banner | Every new terminal |
 
@@ -81,12 +81,12 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 | File | What it is |
 |---|---|
 | `asset-sheet.jpg` | Gemini asset sheet (HD shield + HAMMERDECK OS lettering) |
-| `boot-video.mp4` | Gemini animation used for the Steam Gaming Mode startup video |
-| `boot-splash.mp4` | Gemini animation used for the boot screen (the Steam Deck icon in it is redrawn as a generic handheld) |
+| `boot-splash.mp4` | Gemini hammer-and-anvil animation used for the boot screen |
+| `startup-video.mp4` | Gemini lightning animation used for the Steam Gaming Mode startup video (the Steam Deck icon in it is redrawn as a generic handheld) |
 | `wallpaper.png` | Finished wallpaper artwork: the Gemini HAMMERDECK wallpaper with the Steam Deck parts removed and the Adobe Firefly handheld's controls (Y/X/B/A, stick, grip light, D-pad) put in. Assembled once by hand. |
 | `emblem-sheet.png` | The Adobe Firefly sheet those controls came from |
 
-`python3 branding/prepare_assets.py` cuts out the logo and lettering, removes the Steam Deck from the video, scales the wallpaper to 4K, and writes the finished files to `build_files/branding/`. `python3 branding/make_bootsplash.py` turns `boot-splash.mp4` into the boot screen frames (`build_files/branding/plymouth/`); the boot screen theme itself is in `build_files/plymouth/`. Commit and push, and the next build uses them.
+`python3 branding/prepare_assets.py` cuts out the logo and lettering, scales the wallpaper to 4K, and writes the finished files to `build_files/branding/`. `python3 branding/make_bootsplash.py` turns `boot-splash.mp4` into the boot screen frames (`build_files/branding/plymouth/`) and `startup-video.mp4` into the Steam startup video (`build_files/branding/startup.webm`); the boot screen theme itself is in `build_files/plymouth/`. Commit and push, and the next build uses them.
 
 **To swap in new artwork:** replace a file in `branding/source/` and re-run the script, adjusting the crop boxes in it if the layout changed. You can also drop a finished file straight into `build_files/branding/` with the same name.
 

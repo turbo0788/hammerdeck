@@ -12,9 +12,7 @@ Sources (branding/source/):
                       right end (Y/X/B/A, stick, grip light) and red D-pad of the Adobe
                       Firefly handheld from emblem-sheet.png.
   emblem-sheet.png .. Adobe Firefly sheet the handheld controls came from.
-  boot-video.mp4 .... Gemini boot animation (10 s). Trimmed to the last 5.3 s,
-                      and the handheld that slides in at 4.5 s is covered with a
-                      mirrored copy of the right side of each frame.
+  (The boot screen and the Steam startup video are made by make_bootsplash.py.)
 
 Outputs (build_files/branding/):
   hammerdeck-logo.png / -512.png ... HD shield, transparent (icons, About screen)
@@ -155,37 +153,6 @@ def make_wallpaper():
 
 
 # ------------------------------------------------------------------ videos
-def make_startup():
-    src = os.path.join(SRC, "boot-video.mp4")
-    tmp = tempfile.mkdtemp()
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-i", src, os.path.join(tmp, "f%04d.png")], check=True)
-    first, last = 113, 240                 # 4.67 s to the end: after the handheld has landed
-    x0, x1, y0, y1 = 236, 450, 126, 326    # handheld + spikes
-    W = 1280
-    mx0, mx1 = W - x1, W - x0               # same spot on the right side, mirrored
-    h, w = y1 - y0, x1 - x0
-    m = np.zeros((h, w), np.float32)
-    cv2.rectangle(m, (14, 14), (w - 14, h - 14), 1, -1)
-    a = cv2.GaussianBlur(m, (0, 0), 9)[..., None]
-    out = os.path.join(tmp, "o")
-    os.makedirs(out)
-    for k, i in enumerate(range(first, last + 1)):
-        f = cv2.imread(os.path.join(tmp, f"f{i:04d}.png")).astype(np.float32)
-        mirror = f[y0:y1, mx0:mx1][:, ::-1]
-        f[y0:y1, x0:x1] = f[y0:y1, x0:x1] * (1 - a) + mirror * a
-        cv2.imwrite(os.path.join(out, f"f{k + 1:04d}.png"), np.clip(f, 0, 255).astype(np.uint8))
-    start = (first - 1) / 24
-    dur = (last - first + 1) / 24
-    subprocess.run([
-        "ffmpeg", "-loglevel", "error", "-y", "-framerate", "24", "-i", os.path.join(out, "f%04d.png"),
-        "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", src, "-map", "0:v", "-map", "1:a",
-        "-vf", f"fade=t=in:st=0:d=0.25,fade=t=out:st={dur - 0.4:.2f}:d=0.4",
-        "-af", f"afade=t=in:st=0:d=0.15,afade=t=out:st={dur - 0.5:.2f}:d=0.5",
-        "-c:v", "libvpx", "-b:v", "5M", "-crf", "6", "-pix_fmt", "yuv420p",
-        "-c:a", "libvorbis", "-q:a", "5", "-shortest", os.path.join(OUT, "startup.webm")], check=True)
-    shutil.rmtree(tmp)
-
-
 def make_suspend(shield):
     """1 s: the shield glows once, then fades to black."""
     import math
@@ -221,5 +188,4 @@ if __name__ == "__main__":
     print("wallpaper done")
     make_suspend(shield)
     print("suspend video done")
-    make_startup()
     print("startup video done")

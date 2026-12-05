@@ -1,0 +1,17 @@
+# HammerDeck icon theme: source image -> icon names it stands in for.
+# Apps not listed keep their normal Breeze Dark icon (Steam keeps Valve's own icon).
+settings   systemsettings preferences-system org.kde.systemsettings
+files      system-file-manager org.kde.dolphin
+terminal   utilities-terminal org.kde.konsole
+monitor    utilities-system-monitor org.kde.plasma-systemmonitor io.missioncenter.MissionCenter
+browser    internet-web-browser firefox org.mozilla.firefox
+emulation  net.retrodeck.retrodeck
+heroic     com.heroicgameslauncher.hgl heroic
+lutris     net.lutris.Lutris lutris
+flatseal   com.github.tchx84.Flatseal
+discover   plasmadiscover org.kde.discover
+bazaar     io.github.kolunmi.Bazaar
+chat       com.discordapp.Discord discord dev.vencord.Vesktop
+portal     io.github.ublue_os.yafti_gtk
+anvil      steamdeck-gaming-return hammerdeck
+power      system-shutdown

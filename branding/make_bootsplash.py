@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """
-HammerDeck animated boot screen (Plymouth) from branding/source/boot-splash.mp4.
+HammerDeck boot screen (Plymouth) and Steam startup video.
 
-The Gemini video (1280x720, 24 fps, 10 s) shows a Steam Deck icon at the top left
-from about 4 s on. Its controls are redrawn as a generic handheld (D-pad and stick
-on the left, four face buttons and stick on the right): the Deck's look is worked
-out from the frames themselves (the darkest value of each pixel over the last
-4.5 s, so passing lightning is left out), a new version of that look is drawn, and
-each frame gets the difference added. The lightning that crosses it stays.
+Boot screen, from source/boot-splash.mp4 (Gemini, 1280x720, 24 fps, 10 s: the
+hammer strikes the anvil, then HAMMERDECK OS and a "BOOTING SYSTEM" bar fill):
+  build_files/branding/plymouth/frame-N.png, 120 frames at 12 fps, 960x540,
+  256 colours (keeps the boot image small), plus prompt.png and bullet.png for
+  the disk-password box. The Plymouth script plays them once and then loops
+  the calm last second (full bar) until the desktop is ready.
 
-Output: build_files/branding/plymouth/frame-N.png (plus prompt.png and bullet.png
-for the disk-password box), 120 frames at 12 fps,
-960x540, 256 colours (keeps the boot image small). The Plymouth script plays
-them once and then keeps looping the last 1.7 s until the desktop is ready.
+Steam startup video, from source/startup-video.mp4 (Gemini, lightning hits the
+logo): build_files/branding/startup.webm, the last 6 s with fades. That video
+shows a Steam Deck icon at the top left from about 4 s on. Its controls are
+redrawn as a generic handheld (D-pad and stick on the left, four face buttons
+and stick on the right): the Deck's look is worked out from the frames
+themselves (the darkest value of each pixel over the last 4.5 s, so passing
+lightning is left out), a new version of that look is drawn, and each frame
+gets the difference added. The lightning that crosses it stays.
 
 Needs Pillow, numpy, ffmpeg. Run from the repo root: python3 branding/make_bootsplash.py
 """
@@ -26,15 +30,17 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "source", "boot-splash.mp4")
+BOOT_SRC = os.path.join(HERE, "source", "boot-splash.mp4")
+STARTUP_SRC = os.path.join(HERE, "source", "startup-video.mp4")
+BRANDING = os.path.join(HERE, "..", "build_files", "branding")
 OUT = os.path.join(HERE, "..", "build_files", "branding", "plymouth")
 
 BOX = (230, 115, 460, 315)   # area around the handheld icon (x0, y0, x1, y1)
 APPEARS = 99                 # first frame (1-based) where the icon starts fading in
 
 
-def load_frames(tmp):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", SRC, os.path.join(tmp, "%03d.png")], check=True)
+def load_frames(tmp, src):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, os.path.join(tmp, "%03d.png")], check=True)
     return sorted(glob.glob(os.path.join(tmp, "*.png")))
 
 
@@ -103,10 +109,10 @@ def new_icon(deck):
     return new, np.maximum(M[..., 0], A[..., 0])[..., None]
 
 
-def main():
+def startup_video():
     tmp = tempfile.mkdtemp()
     try:
-        paths = load_frames(tmp)
+        paths = load_frames(tmp, STARTUP_SRC)
         x0, y0, x1, y1 = BOX
         crops = [np.array(Image.open(p).convert("RGB"))[y0:y1, x0:x1].astype(np.float32) for p in paths]
         bg = np.mean(crops[0:30], axis=0)
@@ -114,17 +120,39 @@ def main():
         alpha = icon_strength(crops, bg, deck)
         new, P = new_icon(deck)
         delta = (new - deck) * P
+        first = 97                                  # last 6 s (frames 97..240)
+        out = os.path.join(tmp, "o")
+        os.makedirs(out)
+        for k, i in enumerate(range(first - 1, len(paths))):
+            im = np.array(Image.open(paths[i]).convert("RGB")).astype(np.float32)
+            im[y0:y1, x0:x1] += delta * alpha[i]
+            Image.fromarray(im.clip(0, 255).astype(np.uint8)).save(os.path.join(out, f"f{k + 1:04d}.png"))
+        start = (first - 1) / 24
+        dur = (len(paths) - first + 1) / 24
+        subprocess.run([
+            "ffmpeg", "-loglevel", "error", "-y", "-framerate", "24", "-i", os.path.join(out, "f%04d.png"),
+            "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", STARTUP_SRC, "-map", "0:v", "-map", "1:a?",
+            "-vf", f"fade=t=in:st=0:d=0.25,fade=t=out:st={dur - 0.4:.2f}:d=0.4",
+            "-af", f"afade=t=in:st=0:d=0.15,afade=t=out:st={dur - 0.5:.2f}:d=0.5",
+            "-c:v", "libvpx", "-b:v", "5M", "-crf", "6", "-pix_fmt", "yuv420p",
+            "-c:a", "libvorbis", "-q:a", "5", "-shortest", os.path.join(BRANDING, "startup.webm")], check=True)
+        print("startup video:", round(dur, 2), "s")
+    finally:
+        shutil.rmtree(tmp)
 
+
+def boot_frames():
+    tmp = tempfile.mkdtemp()
+    try:
+        paths = load_frames(tmp, BOOT_SRC)
         if os.path.isdir(OUT):
             shutil.rmtree(OUT)
         os.makedirs(OUT)
         for k, i in enumerate(range(0, len(paths), 2)):          # 24 -> 12 fps
-            im = np.array(Image.open(paths[i]).convert("RGB")).astype(np.float32)
-            im[y0:y1, x0:x1] += delta * alpha[i]
-            fr = Image.fromarray(im.clip(0, 255).astype(np.uint8)).resize((960, 540), Image.LANCZOS)
+            fr = Image.open(paths[i]).convert("RGB").resize((960, 540), Image.LANCZOS)
             fr = fr.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
             fr.save(os.path.join(OUT, f"frame-{k}.png"), optimize=True)
-        print("frames:", len(os.listdir(OUT)))
+        print("boot frames:", len(os.listdir(OUT)))
     finally:
         shutil.rmtree(tmp)
 
@@ -154,5 +182,6 @@ def prompt_images():
 
 
 if __name__ == "__main__":
-    main()
+    boot_frames()
     prompt_images()
+    startup_video()

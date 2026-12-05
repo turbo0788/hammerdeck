@@ -204,12 +204,52 @@ fi
 $KC set "$KP" Appearance ColorScheme HammerDeck
 $KC set "$KP" General Name HammerDeck
 
+# HammerDeck icon theme: the metal-and-red app icons, everything else from Breeze Dark.
+IT=/usr/share/icons/HammerDeck
+install -d "$IT/apps/256"
+cat > "$IT/index.theme" <<'EOT'
+[Icon Theme]
+Name=HammerDeck
+Comment=HammerDeck app icons on top of Breeze Dark
+Inherits=breeze-dark,breeze,hicolor
+Directories=apps/256
+
+[apps/256]
+Size=256
+MinSize=16
+MaxSize=512
+Context=Applications
+Type=Scalable
+EOT
+grep -v '^#' /ctx/icons/map.txt | while read -r src names; do
+    [[ -z "$src" ]] && continue
+    install -m644 "/ctx/icons/$src.png" "$IT/apps/256/hd-$src.png"
+    for n in $names; do ln -sf "hd-$src.png" "$IT/apps/256/$n.png"; done
+done
+gtk-update-icon-cache -f "$IT" 2>/dev/null || true
+
+# HammerDeck sound theme (desktop sounds; anything missing falls back to Ocean)
+ST=/usr/share/sounds/hammerdeck
+install -d "$ST/stereo"
+install -m644 "$B"/sounds/*.oga "$ST/stereo/"
+cat > "$ST/index.theme" <<'EOT'
+[Sound Theme]
+Name=HammerDeck
+Comment=HammerDeck system sounds
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo
+EOT
+
 # System-wide defaults (new users get these; existing users get them once via
 # /etc/xdg/autostart/hammerdeck-theme.desktop)
 $KC set /etc/xdg/kdeglobals KDE LookAndFeelPackage com.hammerdeck.desktop
 $KC set /etc/xdg/kdeglobals KDE widgetStyle Breeze
 $KC set /etc/xdg/kdeglobals General ColorScheme HammerDeck
-$KC set /etc/xdg/kdeglobals Icons Theme breeze-dark
+$KC set /etc/xdg/kdeglobals Icons Theme HammerDeck
+$KC set /etc/xdg/kdeglobals Sounds Theme hammerdeck
 $KC set /etc/xdg/kdeglobals "Desktop Entry" DefaultProfile HammerDeck.profile
 $KC colors /etc/xdg/kdeglobals /usr/share/color-schemes/HammerDeck.colors
 $KC set /etc/xdg/konsolerc "Desktop Entry" DefaultProfile HammerDeck.profile

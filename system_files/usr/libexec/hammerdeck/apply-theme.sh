@@ -4,8 +4,23 @@
 # After it has run, the user's own theme choices are never touched again.
 # It does not change the panel/taskbar layout or the wallpaper.
 set -u
-VERSION=1
-STAMP="$HOME/.local/share/hammerdeck/theme-v$VERSION"
+DIR="$HOME/.local/share/hammerdeck"
+KW=$(command -v kwriteconfig6 || command -v kwriteconfig5 || true)
+
+# Step 2 (added later): HammerDeck icons and sounds, once, also for users who
+# already had step 1.
+if [[ ! -f "$DIR/theme-v2" ]]; then
+    if [[ -x /usr/libexec/plasma-changeicons ]]; then
+        /usr/libexec/plasma-changeicons HammerDeck || true
+    elif [[ -n "$KW" ]]; then
+        "$KW" --file kdeglobals --group Icons --key Theme HammerDeck
+    fi
+    [[ -n "$KW" ]] && "$KW" --file kdeglobals --group Sounds --key Theme hammerdeck
+    mkdir -p "$DIR"
+    touch "$DIR/theme-v2"
+fi
+
+STAMP="$DIR/theme-v1"
 [[ -f "$STAMP" ]] && exit 0
 
 if command -v plasma-apply-lookandfeel >/dev/null; then
@@ -14,7 +29,6 @@ fi
 command -v plasma-apply-colorscheme >/dev/null && plasma-apply-colorscheme HammerDeck || true
 command -v plasma-apply-desktoptheme >/dev/null && plasma-apply-desktoptheme hammerdeck || true
 
-KW=$(command -v kwriteconfig6 || command -v kwriteconfig5 || true)
 if [[ -n "$KW" ]]; then
     "$KW" --file konsolerc --group "Desktop Entry" --key DefaultProfile HammerDeck.profile
     "$KW" --file kwinrc --group org.kde.kdecoration2 --key library org.kde.breeze

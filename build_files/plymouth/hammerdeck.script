@@ -1,12 +1,12 @@
 # HammerDeck boot screen: plays frame-0..frame-119 (12 fps) once, then keeps
-# looping the last part (frames 100..119, back and forth) until boot is done.
+# looping the last second (frames 112..119, back and forth) until boot is done.
 # Also shows the disk-unlock password box and boot messages when needed.
 
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
 
 NFRAMES = 120;
-LOOP_FIRST = 100;
+LOOP_FIRST = 112;
 
 # The screen size can change during boot (when the graphics driver takes over,
 # or in a VM when the window resizes), so the size and centring are worked out
