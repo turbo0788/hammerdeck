@@ -235,6 +235,17 @@ dnf5 install -y plymouth-plugin-script || true
 if ls /usr/lib64/plymouth/script.so >/dev/null 2>&1 && [[ -f "$T/frame-0.png" ]]; then
     plymouth-set-default-theme hammerdeck
     echo "Boot screen theme: $(plymouth-set-default-theme)"
+    # AMD/Intel image: start the boot screen on the real graphics driver instead of the
+    # basic firmware screen, so it doesn't cut to black when the driver takes over.
+    # (Not on the NVIDIA image: its driver loads later, so the boot screen would wait.)
+    if [[ "$HD_IMAGE" == "hammerdeck" ]]; then
+        printf 'add_drivers+=" amdgpu i915 xe "\n' > /usr/lib/dracut/dracut.conf.d/90-hammerdeck-gpu.conf
+        C=/etc/plymouth/plymouthd.conf
+        grep -q '^\[Daemon\]' "$C" || printf '[Daemon]\n' >> "$C"
+        sed -i '/^UseSimpledrm=/d;/^DeviceTimeout=/d' "$C"
+        sed -i '/^\[Daemon\]/a UseSimpledrm=0\nDeviceTimeout=6' "$C"
+        cat "$C"
+    fi
 else
     echo "WARNING: Plymouth script plugin missing - keeping the spinner boot screen"
 fi
