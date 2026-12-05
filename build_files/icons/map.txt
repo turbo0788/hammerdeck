@@ -1,5 +1,6 @@
 # HammerDeck icon theme: source image -> icon names it stands in for.
-# Apps not listed keep their normal Breeze Dark icon (Steam keeps Valve's own icon).
+# Apps not listed keep their normal Breeze Dark icon.
+steam      steam com.valvesoftware.Steam
 settings   systemsettings preferences-system org.kde.systemsettings
 files      system-file-manager org.kde.dolphin
 terminal   utilities-terminal org.kde.konsole
