@@ -7,6 +7,18 @@ Window.SetBackgroundBottomColor(0, 0, 0);
 
 NFRAMES = 120;
 LOOP_FIRST = 112;
+PREFIX = "frame-";
+
+# Shutting down or restarting: play the shutdown animation instead (the boot
+# video backwards, then fade to black) and hold the last frame. Those frames sit
+# outside this theme folder so they don't bloat the boot image.
+mode = Plymouth.GetMode();
+OFF = 0;
+if (mode == "shutdown" || mode == "reboot") {
+    OFF = 1;
+    NFRAMES = 80;
+    PREFIX = "../../../hammerdeck/plymouth-off/off-";
+}
 
 # The screen size can change during boot (when the graphics driver takes over,
 # or in a VM when the window resizes), so the size and centring are worked out
@@ -32,7 +44,7 @@ tick = 0;
 
 fun show_frame(n) {
     layout();
-    img = Image("frame-" + n + ".png");
+    img = Image(global.PREFIX + n + ".png");
     global.anim.SetImage(img.Scale(global.fw, global.fh));
     if (global.box_img) {
         global.box_x = Window.GetX() + Math.Int((global.sw - global.box_img.GetWidth()) / 2);
@@ -46,6 +58,7 @@ fun refresh_callback() {
     global.tick = global.tick + 1;
     if (global.tick < 4) return;           # ~50 Hz refresh -> about 12 fps
     global.tick = 0;
+    if (global.OFF && global.pos >= global.NFRAMES - 1) return;   # shutdown: hold the last frame
     global.pos = global.pos + global.step;
     if (global.pos >= global.NFRAMES) {
         global.pos = global.NFRAMES - 2;

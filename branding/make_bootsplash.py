@@ -9,6 +9,12 @@ hammer strikes the anvil, then HAMMERDECK OS and a "BOOTING SYSTEM" bar fill):
   the disk-password box. The Plymouth script plays them once and then loops
   the calm last second (full bar) until the desktop is ready.
 
+Shutdown screen, also from source/boot-splash.mp4: the second half played
+backwards (the bar drains, the strike un-happens) with "SHUTTING DOWN..."\nin place of "BOOTING SYSTEM...", then a fade to black:
+  build_files/branding/plymouth-off/off-N.png, 80 frames at 12 fps. These live
+  outside the boot theme folder (installed to /usr/share/hammerdeck/plymouth-off)
+  so they don't make the boot image bigger; Plymouth only needs them at shutdown.
+
 Steam startup video, from source/startup-video.mp4 (Gemini, lightning hits the
 logo): build_files/branding/startup.webm, the last 6 s with fades. That video
 shows a Steam Deck icon at the top left from about 4 s on. Its controls are
@@ -157,6 +163,64 @@ def boot_frames():
         shutil.rmtree(tmp)
 
 
+def _font(size):
+    from PIL import ImageFont
+    rob = "/usr/share/fonts/truetype/google-fonts/ofl/roboto/Roboto[wdth,wght].ttf"
+    if os.path.exists(rob):
+        f = ImageFont.truetype(rob, size)
+        f.set_variation_by_axes([700, 80])          # bold, a bit condensed
+        return f
+    for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf",
+              "/usr/share/fonts/dejavu-sans-fonts/DejaVuSansCondensed-Bold.ttf"):
+        if os.path.exists(p):
+            return ImageFont.truetype(p, size)
+    return ImageFont.load_default()
+
+
+def shutdown_frames():
+    """The boot video's second half backwards with "SHUTTING DOWN..." in place of
+    "BOOTING SYSTEM...", then a fade to black."""
+    import cv2
+    out = os.path.join(BRANDING, "plymouth-off")
+    tmp = tempfile.mkdtemp()
+    try:
+        paths = load_frames(tmp, BOOT_SRC)
+        # where the "BOOTING SYSTEM..." lettering is (light grey), from the calm last frame
+        calm = np.array(Image.open(paths[-1]).convert("RGB")).astype(int)
+        x0, y0, x1, y1 = 520, 520, 760, 552
+        mask = np.zeros(calm.shape[:2], np.uint8)
+        mask[y0:y1, x0:x1] = (calm[y0:y1, x0:x1].min(axis=2) > 120).astype(np.uint8) * 255
+        mask = cv2.dilate(mask, np.ones((5, 5), np.uint8))
+        ys, xs = np.nonzero(mask)
+        cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+        font = _font(22)
+        text = "SHUTTING DOWN..."
+
+        def retitle(path):
+            bgr = cv2.inpaint(cv2.imread(path), mask, 5, cv2.INPAINT_TELEA)
+            im = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+            d = ImageDraw.Draw(im)
+            bb = d.textbbox((0, 0), text, font=font)
+            d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], cy - (bb[3] - bb[1]) / 2 - bb[1]), text,
+                   font=font, fill=(214, 214, 218))
+            return im
+
+        if os.path.isdir(out):
+            shutil.rmtree(out)
+        os.makedirs(out)
+        seq = list(range(len(paths) - 1, 96 - 1, -2))[:72]      # backwards from the end, 12 fps
+        frames = [retitle(paths[i]).resize((960, 540), Image.LANCZOS) for i in seq]
+        last = frames[-1]
+        for k in range(1, 9):                                    # fade to black
+            frames.append(Image.blend(last, Image.new("RGB", last.size), k / 8))
+        for k, fr in enumerate(frames):
+            fr = fr.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+            fr.save(os.path.join(out, f"off-{k}.png"), optimize=True)
+        print("shutdown frames:", len(frames))
+    finally:
+        shutil.rmtree(tmp)
+
+
 def prompt_images():
     """Password box and bullet as images, so they show even without Plymouth's text plugin."""
     from PIL import ImageFont
@@ -183,5 +247,6 @@ def prompt_images():
 
 if __name__ == "__main__":
     boot_frames()
+    shutdown_frames()
     prompt_images()
     startup_video()

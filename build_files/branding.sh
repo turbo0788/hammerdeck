@@ -271,6 +271,8 @@ T=/usr/share/plymouth/themes/hammerdeck
 install -d "$T"
 install -m644 /ctx/plymouth/hammerdeck.plymouth /ctx/plymouth/hammerdeck.script "$T/"
 install -m644 "$B"/plymouth/*.png "$T/"
+install -d /usr/share/hammerdeck/plymouth-off
+install -m644 "$B"/plymouth-off/*.png /usr/share/hammerdeck/plymouth-off/
 dnf5 install -y plymouth-plugin-script || true
 if ls /usr/lib64/plymouth/script.so >/dev/null 2>&1 && [[ -f "$T/frame-0.png" ]]; then
     plymouth-set-default-theme hammerdeck
