@@ -228,11 +228,13 @@ grep -v '^#' /ctx/icons/map.txt | while read -r src names; do
 done
 gtk-update-icon-cache -f "$IT" 2>/dev/null || true
 
-# Retro Mode: app-menu icon (outside the HammerDeck icon theme too) and Steam tile artwork
+# Retro Mode and Windows Game Installer: app-menu icons (outside the HammerDeck
+# icon theme too) and the artwork for their Steam tiles
 install -Dm644 "$B/steam/retro-mode-icon.png" /usr/share/icons/hicolor/256x256/apps/hammerdeck-retro-mode.png
+install -Dm644 "$B/steam/windows-installer-icon.png" /usr/share/icons/hicolor/256x256/apps/hammerdeck-windows-installer.png
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 install -d /usr/share/hammerdeck/steam
-install -m644 "$B"/steam/retro-mode-*.png /usr/share/hammerdeck/steam/
+install -m644 "$B"/steam/*.png /usr/share/hammerdeck/steam/
 
 # HammerDeck sound theme (desktop sounds; anything missing falls back to Ocean)
 ST=/usr/share/sounds/hammerdeck

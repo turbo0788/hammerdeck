@@ -20,3 +20,4 @@ flatseal   com.github.tchx84.Flatseal
 discover   plasmadiscover org.kde.discover
 chat       com.discordapp.Discord discord dev.vencord.Vesktop
 anvil      steamdeck-gaming-return hammerdeck
+install    hammerdeck-windows-installer

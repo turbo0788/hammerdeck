@@ -1,0 +1,617 @@
+#!/usr/bin/python3
+"""HammerDeck Windows Game Installer.
+
+Double-click a Windows setup program (.exe or .msi) and HammerDeck:
+  1. asks for the game's name (read from the installer when it can),
+  2. makes a Proton prefix just for that game in ~/Games/HammerDeck/<Game>/,
+  3. runs the installer with Proton (umu-run, GE-Proton) and waits for it to finish,
+  4. finds the game's .exe (from the shortcuts the installer made, or by looking),
+  5. adds the game to Steam with artwork (SteamGridDB if a key is set up,
+     otherwise drawn from the game's icon and name).
+
+It can also add an already-unpacked (portable) game to Steam, or just run an .exe once.
+Usage: windows-installer [file.exe|file.msi]   (no file: pick one)
+Settings: ~/.config/hammerdeck/steamgriddb.key  (optional SteamGridDB API key)
+Test switch: HAMMERDECK_NO_STEAM=1 skips the Steam step.
+"""
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+
+sys.path.insert(0, "/usr/lib/hammerdeck")
+import hdsteam  # noqa: E402
+
+GAMES = os.path.expanduser("~/Games/HammerDeck")
+RUN_ONCE_PREFIX = os.path.join(GAMES, ".run-once", "prefix")
+APPS = os.path.expanduser("~/.local/share/applications")
+SGDB_KEY = os.path.expanduser("~/.config/hammerdeck/steamgriddb.key")
+PROTON = os.environ.get("HAMMERDECK_PROTON", "GE-Proton")  # umu fetches the latest GE-Proton
+COMPAT_TOOLS = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
+TITLE = "Install Windows Game"
+
+# .exe names that are never the game itself
+JUNK = re.compile(
+    r"(unins|uninst|setup|install|redist|vcredist|vc_redist|dxsetup|dxwebsetup|directx|dotnet|ndp\d|"
+    r"netfx|physx|oalinst|xnafx|crash|report|bugsplat|helper|updater|update|patch|cleanup|"
+    r"unitycrashhandler|cefsharp|qtwebengine|webhelper|easyanticheat_setup|eac_setup|be_service|"
+    r"activation|register|config|settings|dosbox|7z|unzip|readme|manual|support|touchup)",
+    re.I)
+SKIP_DIRS = {"windows", "users", "programdata", "_commonredist", "redist", "redistributables",
+             "directx", "dotnet", "vcredist", "support", "__installer", "commonappdata",
+             # Wine's own programs
+             "internet explorer", "windows media player", "windows nt", "common files", "windowspowershell"}
+
+
+# ---------- dialogs (zenity works in the desktop and inside Gamemode) ----------
+
+def zenity(*args):
+    r = subprocess.run(["zenity", f"--title={TITLE}", *args], capture_output=True, text=True)
+    return r.returncode, r.stdout.strip()
+
+
+def info(text):
+    zenity("--info", "--no-wrap", f"--text={text}")
+
+
+def error(text):
+    zenity("--error", "--no-wrap", f"--text={text}")
+
+
+def esc(s):
+    """Escapes text for zenity's Pango markup."""
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+class Busy:
+    """A pulsing progress window shown while something runs."""
+
+    def __init__(self, text):
+        self.p = subprocess.Popen(["zenity", f"--title={TITLE}", "--progress", "--pulsate",
+                                   "--no-cancel", "--auto-close", f"--text={text}"],
+                                  stdin=subprocess.PIPE, text=True)
+
+    def close(self):
+        try:
+            self.p.stdin.write("100\n")
+            self.p.stdin.close()
+        except (BrokenPipeError, ValueError):
+            pass
+        try:
+            self.p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+
+
+# ---------- reading the game's name and icon from an .exe ----------
+
+def product_name(exe):
+    """ProductName from the .exe's version info, if it has one."""
+    try:
+        data = subprocess.run(["wrestool", "-x", "--raw", "--type=16", exe], capture_output=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    key = "ProductName".encode("utf-16-le") + b"\x00\x00"
+    i = data.find(key)
+    if i < 0:
+        return ""
+    i += len(key)
+    i += (4 - i % 4) % 4  # value is 32-bit aligned
+    end = i
+    while end + 1 < len(data) and data[end:end + 2] != b"\x00\x00":
+        end += 2
+    name = re.sub(r"\s+([:,])", r"\1", data[i:end].decode("utf-16-le", "ignore")).strip()
+    return "" if re.search(r"setup|installer|inno|nsis|install shield|installshield", name, re.I) else name
+
+
+def clean_filename(path):
+    """'setup_cool_game_1.2.3_(64bit)_(55123).exe' -> 'Cool Game'"""
+    n = os.path.splitext(os.path.basename(path))[0]
+    n = re.sub(r"\(.*?\)|\[.*?\]", " ", n)
+    n = re.sub(r"(?i)^(setup|install|installer)[ _-]*|[ _-]*(setup|install|installer)$", "", n)
+    n = re.sub(r"[ _-]v?\d+(\.\d+)+.*$", "", n)
+    n = re.sub(r"[_.]+", " ", n).strip(" -")
+    if n.islower():
+        n = n.title()
+    return n or "Windows Game"
+
+
+def extract_icon(exe, out_png):
+    """Saves the biggest icon in the .exe as a PNG. Returns True on success."""
+    tmp = tempfile.mkdtemp()
+    try:
+        subprocess.run(["wrestool", "-x", "-t", "14", "-o", tmp, exe], capture_output=True, timeout=30)
+        for ico in os.listdir(tmp):
+            subprocess.run(["icotool", "-x", "-o", tmp, os.path.join(tmp, ico)], capture_output=True, timeout=30)
+        best, best_score = None, -1
+        for f in os.listdir(tmp):
+            m = re.search(r"_(\d+)x(\d+)x(\d+)\.png$", f)
+            if m:
+                score = int(m.group(1)) * 100 + int(m.group(3))
+                if score > best_score:
+                    best, best_score = f, score
+        if best:
+            shutil.copyfile(os.path.join(tmp, best), out_png)
+            return True
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return False
+
+
+# ---------- running things with Proton ----------
+
+def umu_env(prefix):
+    env = dict(os.environ)
+    env.update({"WINEPREFIX": prefix, "GAMEID": "umu-default", "PROTONPATH": PROTON, "STORE": "none"})
+    return env
+
+
+def prefix_processes(prefix):
+    """PIDs of running processes that belong to this Wine prefix."""
+    # Proton's own processes see WINEPREFIX=<prefix>/pfx/ (umu links pfx back to the prefix)
+    roots = {os.path.normpath(prefix).encode(), os.path.realpath(prefix).encode()}
+    keys = (b"WINEPREFIX=", b"STEAM_COMPAT_DATA_PATH=")
+    pids = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit() or int(d) == os.getpid():
+            continue
+        try:
+            with open(f"/proc/{d}/environ", "rb") as f:
+                env = f.read().split(b"\x00")
+        except OSError:
+            continue
+        for e in env:
+            if e.startswith(keys):
+                val = e.split(b"=", 1)[1].rstrip(b"/")
+                if any(val == r or val.startswith(r + b"/") for r in roots):
+                    pids.append(int(d))
+                    break
+    return pids
+
+
+def run_in_prefix(prefix, args, log_path, cwd=None):
+    """Runs a Windows program in the prefix and waits until it and everything it
+    started (installers often hand off to a second process) has exited."""
+    os.makedirs(prefix, exist_ok=True)
+    with open(log_path, "a") as log:
+        log.write(f"\n=== {time.ctime()} umu-run {' '.join(args)}\n")
+        log.flush()
+        rc = subprocess.run(["umu-run", *args], env=umu_env(prefix), stdout=log, stderr=log,
+                            cwd=cwd).returncode
+    # wait for leftover processes (but not forever: wineserver lingers a few seconds)
+    quiet_since = None
+    end = time.time() + 6 * 3600
+    while time.time() < end:
+        procs = [p for p in prefix_processes(prefix) if not is_wineserver(p)]
+        if procs:
+            quiet_since = None
+        elif quiet_since is None:
+            quiet_since = time.time()
+        elif time.time() - quiet_since > 5:
+            break
+        time.sleep(2)
+    return rc
+
+
+def is_wineserver(pid):
+    try:
+        with open(f"/proc/{pid}/comm") as f:
+            return f.read().strip() in ("wineserver", "pv-adverb", "srt-bwrap", "bwrap", "steam-runtime-l", "reaper")
+    except OSError:
+        return True
+
+
+# ---------- finding the installed game ----------
+
+def to_linux(prefix, winpath):
+    """C:\\Games\\X\\x.exe -> <prefix>/drive_c/Games/X/x.exe ; Z:\\... -> /..."""
+    m = re.match(r"^([A-Za-z]):[\\/](.*)$", winpath.strip())
+    if not m:
+        return None
+    drive, rest = m.group(1).lower(), m.group(2).replace("\\", "/")
+    if drive == "z":
+        p = "/" + rest
+    else:
+        link = os.path.join(prefix, "dosdevices", f"{drive}:")
+        base = os.path.realpath(link) if os.path.exists(link) else os.path.join(prefix, f"drive_{drive}")
+        p = os.path.join(base, rest)
+    return resolve_case(p)
+
+
+def resolve_case(path):
+    """Windows paths are case-insensitive; find the real file on disk."""
+    if os.path.exists(path):
+        return path
+    parts = path.strip("/").split("/")
+    cur = "/"
+    for part in parts:
+        try:
+            match = next((e for e in os.listdir(cur) if e.lower() == part.lower()), None)
+        except OSError:
+            return None
+        if match is None:
+            return None
+        cur = os.path.join(cur, match)
+    return cur
+
+
+def lnk_targets(prefix):
+    """.exe targets of the Windows shortcuts (.lnk) in the prefix's Start menu and desktops."""
+    pat_a = re.compile(rb"[A-Za-z]:\\[^\x00-\x1f\"<>|*?]{1,250}?\.exe", re.I)
+    pat_w = re.compile(r"[A-Za-z]:\\[^\x00-\x1f\"<>|*?]{1,250}?\.exe", re.I)
+    found = []
+    for root, _dirs, files in os.walk(os.path.join(prefix, "drive_c")):
+        if "windows" in root.lower().split(os.sep)[-3:]:
+            continue
+        for f in files:
+            if not f.lower().endswith(".lnk"):
+                continue
+            try:
+                with open(os.path.join(root, f), "rb") as fh:
+                    data = fh.read(65536)
+            except OSError:
+                continue
+            paths = [m.group(0).decode("latin-1") for m in pat_a.finditer(data)]
+            for off in (0, 1):
+                paths += [m.group(0) for m in pat_w.finditer(data[off:].decode("utf-16-le", "ignore"))]
+            for p in paths:
+                lp = to_linux(prefix, p)
+                if lp and os.path.isfile(lp):
+                    found.append((lp, os.path.splitext(f)[0]))
+    return found
+
+
+def words(s):
+    return {w for w in re.split(r"[^a-z0-9]+", s.lower()) if len(w) > 1}
+
+
+def find_game_exes(prefix, name, since):
+    """Returns candidate game .exe paths, best first."""
+    cands = {}
+
+    def add(path, score):
+        if JUNK.search(os.path.basename(path)):
+            return
+        cands[path] = max(cands.get(path, -1e9), score)
+
+    for path, lnk_name in lnk_targets(prefix):
+        add(path, 100 + 10 * len(words(name) & (words(lnk_name) | words(path))))
+
+    drive_c = os.path.join(prefix, "drive_c")
+    for root, dirs, files in os.walk(drive_c):
+        rel = os.path.relpath(root, drive_c)
+        depth = 0 if rel == "." else rel.count(os.sep) + 1
+        dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS and depth < 6]
+        for f in files:
+            if not f.lower().endswith(".exe"):
+                continue
+            p = os.path.join(root, f)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            if st.st_mtime < since - 60 and st.st_ctime < since - 60:
+                continue  # was in the prefix before the install
+            size_mb = st.st_size / 1e6
+            score = min(size_mb, 50) / 5 - depth * 2 + 10 * len(words(name) & words(p))
+            if "launcher" in f.lower():
+                score -= 3
+            add(p, score)
+    return [p for p, _ in sorted(cands.items(), key=lambda kv: -kv[1])]
+
+
+def pick_exe(prefix, cands):
+    """Lets the user choose when it isn't obvious. Returns a path or None."""
+    if not cands:
+        rc, out = zenity("--question", "--no-wrap", "--ok-label=Choose the game's .exe", "--cancel-label=Cancel",
+                         "--text=The installer finished, but HammerDeck couldn't tell which program is the game.\n\n"
+                         "Choose the game's .exe yourself?")
+        return browse_exe(prefix) if rc == 0 else None
+    if len(cands) == 1:
+        return cands[0]
+    drive_c = os.path.join(prefix, "drive_c")
+    rows = []
+    for i, c in enumerate(cands[:10]):
+        shown = os.path.relpath(c, drive_c) if c.startswith(drive_c) else c
+        rows += ["TRUE" if i == 0 else "FALSE", shown, c]
+    rows += ["FALSE", "Something else...", "BROWSE"]
+    rc, out = zenity("--list", "--radiolist", "--width=760", "--height=440",
+                     "--text=Which program starts the game? (The first one is HammerDeck's best guess.)",
+                     "--column=", "--column=Program", "--column=path", "--hide-column=3", "--print-column=3",
+                     *rows)
+    if rc != 0 or not out:
+        return None
+    return browse_exe(prefix) if out == "BROWSE" else out
+
+
+def browse_exe(start):
+    rc, out = zenity("--file-selection", f"--filename={start}/drive_c/", "--file-filter=Windows programs | *.exe *.EXE")
+    return out if rc == 0 and out else None
+
+
+# ---------- artwork ----------
+
+def sgdb_art(name, out_dir):
+    """Downloads artwork from SteamGridDB if the user has saved an API key."""
+    try:
+        with open(SGDB_KEY) as f:
+            key = f.read().strip()
+    except OSError:
+        return {}
+    if not key:
+        return {}
+
+    def get(path):
+        req = urllib.request.Request("https://www.steamgriddb.com/api/v2/" + path,
+                                     headers={"Authorization": f"Bearer {key}", "User-Agent": "HammerDeck"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r)
+
+    art = {}
+    try:
+        games = get("search/autocomplete/" + urllib.parse.quote(name, safe="")).get("data") or []
+        if not games:
+            return {}
+        gid = games[0]["id"]
+        wanted = {"portrait": f"grids/game/{gid}?dimensions=600x900",
+                  "banner": f"grids/game/{gid}?dimensions=920x430,460x215",
+                  "hero": f"heroes/game/{gid}", "logo": f"logos/game/{gid}"}
+        for kind, path in wanted.items():
+            items = get(path).get("data") or []
+            pngs = [i for i in items if str(i.get("url", "")).lower().endswith(".png")]
+            if not pngs:
+                continue  # Steam's grid folder only takes .png names here
+            dst = os.path.join(out_dir, f"sgdb-{kind}.png")
+            urllib.request.urlretrieve(pngs[0]["url"], dst)
+            art[kind] = dst
+    except Exception as e:  # network trouble shouldn't stop the install
+        print("SteamGridDB:", e, file=sys.stderr)
+    return art
+
+
+def make_art(name, exe, game_dir):
+    art_dir = os.path.join(game_dir, "art")
+    os.makedirs(art_dir, exist_ok=True)
+    icon = os.path.join(art_dir, "icon.png")
+    has_icon = extract_icon(exe, icon)
+    try:
+        import hdart
+        art = hdart.make_set(name, icon if has_icon else None, art_dir, "hd")
+    except Exception as e:
+        print("artwork:", e, file=sys.stderr)
+        art = {}
+    art.update(sgdb_art(name, art_dir))  # real art wins where SteamGridDB has it
+    return art, (icon if has_icon else "hammerdeck-windows-installer")
+
+
+# ---------- adding to Steam ----------
+
+def installed_proton():
+    """The GE-Proton version the prefix was just made with (the newest one umu installed),
+    so the game keeps using it instead of downloading every new GE-Proton at launch."""
+    if os.path.isabs(PROTON):
+        return PROTON
+    try:
+        vers = [d for d in os.listdir(COMPAT_TOOLS) if d.startswith("GE-Proton")]
+    except OSError:
+        return None
+    if not vers:
+        return None
+    return max(vers, key=lambda d: os.path.getmtime(os.path.join(COMPAT_TOOLS, d)))
+
+
+def write_launcher(name, slug, game_dir, prefix, exe):
+    launch = os.path.join(game_dir, "launch.sh")
+    pin = installed_proton()
+    safe_name = re.sub(r"[\r\n]", " ", name)
+    with open(launch, "w") as f:
+        f.write(f"""#!/bin/bash
+# Starts {safe_name} with Proton. Made by the HammerDeck Windows Game Installer.
+# To try a different Proton, set PROTONPATH below (a folder name from
+# ~/.local/share/Steam/compatibilitytools.d, or GE-Proton for the latest).
+export WINEPREFIX={shlex.quote(prefix)}
+export GAMEID="${{GAMEID:-umu-default}}"
+export STORE=none
+PIN={shlex.quote(pin or "")}
+if [[ -z "$PROTONPATH" ]]; then
+    if [[ -n "$PIN" && ( -d "$PIN" || -d "$HOME/.local/share/Steam/compatibilitytools.d/$PIN" ) ]]; then
+        export PROTONPATH="$PIN"
+    else
+        export PROTONPATH=GE-Proton
+    fi
+fi
+cd {shlex.quote(os.path.dirname(exe))} || exit 1
+exec umu-run {shlex.quote(exe)} "$@"
+""")
+    os.chmod(launch, 0o755)
+    return launch
+
+
+def desktop_quote(arg):
+    """Quotes one Exec= argument the way the desktop-entry spec wants."""
+    if not re.search(r'[\s"\'\\><~|&;$*?#()`]', arg):
+        return arg
+    return '"' + re.sub(r'(["`$\\])', r"\\\1", arg) + '"'
+
+
+def write_desktop(name, slug, launch, icon):
+    os.makedirs(APPS, exist_ok=True)
+    path = os.path.join(APPS, f"hammerdeck-game-{slug}.desktop")
+    safe_name = re.sub(r"[\r\n]", " ", name)
+    with open(path, "w") as f:
+        f.write(f"""[Desktop Entry]
+Type=Application
+Name={safe_name}
+Comment=Windows game (installed by HammerDeck)
+Exec={desktop_quote(launch)}
+Icon={icon}
+Categories=Game;
+Terminal=false
+""")
+    return path
+
+
+def add_game_to_steam(name, desktop, art):
+    if os.environ.get("HAMMERDECK_NO_STEAM") == "1":
+        return True
+    if not hdsteam.steam_ready(min_age=20):
+        busy = Busy("Starting Steam so the game can be added to your library...")
+        ok = hdsteam.ensure_steam()
+        busy.close()
+        if not ok:
+            return False
+    userdir, _ = hdsteam.add_to_steam(desktop, name, art)
+    return bool(userdir)
+
+
+# ---------- the three things it can do ----------
+
+def unique_slug(name):
+    base = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-")[:60] or "game"
+    slug, n = base, 2
+    while os.path.exists(os.path.join(GAMES, slug)):
+        slug, n = f"{base}-{n}", n + 1
+    return slug
+
+
+def ask_name(file):
+    guess = product_name(file) or clean_filename(file)
+    rc, name = zenity("--entry", "--text=What's the game called? (This is its name in Steam.)",
+                      f"--entry-text={guess}")
+    if rc != 0:
+        return None
+    name = re.sub(r"\s+", " ", name).strip()
+    return name or guess
+
+
+def make_prefix(name, game_dir, prefix, log):
+    """Creates the game's Proton prefix (downloading Proton the first time). Returns True if it worked."""
+    busy = Busy(f"Getting Windows compatibility ready for <b>{esc(name)}</b>...\n\n"
+                "The first time takes a few minutes (Proton is downloaded once).")
+    run_in_prefix(prefix, [""], log)
+    busy.close()
+    if os.path.isdir(os.path.join(prefix, "drive_c")):
+        return True
+    error("Windows compatibility (Proton) couldn't be set up.\n\n"
+          "Proton is downloaded the first time, so check the internet connection and try again.\n\n"
+          f"Details: {esc(log)}")
+    shutil.rmtree(game_dir, ignore_errors=True)
+    return False
+
+
+def finish(name, slug, game_dir, prefix, exe):
+    launch = write_launcher(name, slug, game_dir, prefix, exe)
+    busy = Busy(f"Making artwork for {esc(name)}...")
+    art, icon = make_art(name, exe, game_dir)
+    busy.close()
+    desktop = write_desktop(name, slug, launch, icon)
+    if add_game_to_steam(name, desktop, art):
+        info(f"<b>{esc(name)}</b> is in your Steam library.\n\n"
+             "In Gamemode it's under Library → Non-Steam.\n"
+             "The artwork shows after Steam restarts.")
+    else:
+        info(f"<b>{esc(name)}</b> is installed, but Steam didn't take it.\n\n"
+             f"It's in your app menu. To add it to Steam later, right-click\n"
+             f"{esc(desktop)}\nand choose Add to Steam.")
+
+
+def install(file):
+    name = ask_name(file)
+    if not name:
+        return 1
+    slug = unique_slug(name)
+    game_dir = os.path.join(GAMES, slug)
+    prefix = os.path.join(game_dir, "prefix")
+    os.makedirs(game_dir, exist_ok=True)
+    log = os.path.join(game_dir, "install.log")
+
+    # Make the prefix first, so the files Proton puts in it don't count as the game
+    if not make_prefix(name, game_dir, prefix, log):
+        return 1
+
+    since = time.time()
+    is_msi = file.lower().endswith(".msi")
+    args = ["msiexec", "/i", file] if is_msi else [file]
+    run_in_prefix(prefix, args, log, cwd=os.path.dirname(file))
+
+    busy = Busy("Looking for the game...")
+    cands = find_game_exes(prefix, name, since)
+    busy.close()
+    exe = pick_exe(prefix, cands)
+    if not exe:
+        rc, _ = zenity("--question", "--no-wrap", "--ok-label=Delete it", "--cancel-label=Keep it",
+                       f"--text=Nothing was added to Steam.\n\nDelete what was installed so far?\n"
+                       f"({esc(game_dir)})")
+        if rc == 0:
+            shutil.rmtree(game_dir, ignore_errors=True)
+        return 1
+    finish(name, slug, game_dir, prefix, exe)
+    return 0
+
+
+def add_portable(file):
+    name = ask_name(file)
+    if not name:
+        return 1
+    slug = unique_slug(name)
+    game_dir = os.path.join(GAMES, slug)
+    prefix = os.path.join(game_dir, "prefix")
+    os.makedirs(game_dir, exist_ok=True)
+    if not make_prefix(name, game_dir, prefix, os.path.join(game_dir, "install.log")):
+        return 1
+    finish(name, slug, game_dir, prefix, os.path.abspath(file))
+    return 0
+
+
+def run_once(file):
+    log = os.path.join(GAMES, ".run-once", "run.log")
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    args = ["msiexec", "/i", file] if file.lower().endswith(".msi") else [file]
+    run_in_prefix(RUN_ONCE_PREFIX, args, log, cwd=os.path.dirname(file))
+    return 0
+
+
+def main():
+    file = sys.argv[1] if len(sys.argv) > 1 else ""
+    if file.startswith("file://"):
+        file = urllib.parse.unquote(urllib.parse.urlparse(file).path)
+    if not file:
+        start = os.path.expanduser("~/Downloads/")
+        rc, file = zenity("--file-selection", f"--filename={start}",
+                          "--file-filter=Windows programs | *.exe *.EXE *.msi *.MSI")
+        if rc != 0 or not file:
+            return 1
+    file = os.path.abspath(file)
+    if not os.path.isfile(file):
+        error(f"Can't find {esc(file)}")
+        return 1
+
+    looks_like_setup = file.lower().endswith(".msi") or re.search(r"setup|install", os.path.basename(file), re.I)
+    choices = [("install", "Install it", "It's a setup program: install the game and add it to Steam"),
+               ("portable", "Add it to Steam as it is", "The game is already unpacked and this is the game itself"),
+               ("run", "Just run it once", "Run it with Proton without adding anything to Steam")]
+    if not looks_like_setup:
+        choices = [choices[1], choices[0], choices[2]]
+    rows = []
+    for i, (key, label, desc) in enumerate(choices):
+        rows += ["TRUE" if i == 0 else "FALSE", label, desc, key]
+    rc, out = zenity("--list", "--radiolist", "--width=760", "--height=300",
+                     f"--text=What should HammerDeck do with <b>{esc(os.path.basename(file))}</b>?",
+                     "--column=", "--column=Action", "--column=What it means", "--column=key",
+                     "--hide-column=4", "--print-column=4", *rows)
+    if rc != 0 or not out:
+        return 1
+    return {"install": install, "portable": add_portable, "run": run_once}[out](file)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

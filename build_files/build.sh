@@ -18,9 +18,20 @@ dnf5 install -y \
 # Installs the Flatpak apps from /usr/share/hammerdeck/flatpaks.list on boot
 # (Flatpaks live in /var, so they can't be baked in at build time).
 systemctl enable hammerdeck-flatpaks.service
-# Retro Mode setup for each user at login: ROM/BIOS folders and the
-# "Retro Mode" + "RetroDECK" tiles in Steam (with artwork)
-systemctl --global enable hammerdeck-retro-setup.service
+# Per-user setup at login: Retro Mode ROM/BIOS folders, and the "Retro Mode",
+# "RetroDECK" and "Install Windows Game" tiles in Steam (with artwork)
+systemctl --global enable hammerdeck-user-setup.service
+
+### 3b. Double-clicking a Windows .exe/.msi opens the HammerDeck Windows Game Installer
+# (/etc/xdg/mimeapps.list already exists in Bazzite with one entry; add ours to it)
+MA=/etc/xdg/mimeapps.list
+[[ -f "$MA" ]] || printf '[Default Applications]\n' > "$MA"
+grep -q '^\[Default Applications\]' "$MA" || printf '\n[Default Applications]\n' >> "$MA"
+for t in application/x-ms-dos-executable application/x-msdownload application/x-msi \
+         application/vnd.microsoft.portable-executable; do
+    sed -i "\|^$t=|d" "$MA"
+    sed -i "/^\[Default Applications\]/a $t=hammerdeck-windows-installer.desktop" "$MA"
+done
 
 ### 4. HammerDeck branding (name, logo, wallpaper, boot splash, Steam videos)
 /ctx/branding.sh

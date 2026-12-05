@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Install Windows Game
+GenericName=Windows Game Installer
+Comment=Install a Windows game from its setup .exe or .msi and add it to Steam
+Exec=/usr/libexec/hammerdeck/windows-installer %f
+Icon=hammerdeck-windows-installer
+Terminal=false
+Type=Application
+Categories=Game;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/vnd.microsoft.portable-executable;
+StartupNotify=true

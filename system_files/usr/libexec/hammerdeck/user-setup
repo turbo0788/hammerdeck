@@ -1,0 +1,159 @@
+#!/usr/bin/python3
+"""HammerDeck per-user setup, run at login for each user (hammerdeck-user-setup.service).
+
+1. ROM/BIOS folders: creates ~/retrodeck/roms/<system> for every system ES-DE knows,
+   plus ~/retrodeck/bios, so ROMs can be copied in before RetroDECK is first opened.
+   RetroDECK's first-time setup ("Internal Storage") keeps these folders and their contents.
+   Skipped if RetroDECK is already set up or ~/retrodeck already exists.
+
+2. Steam tiles: adds "Retro Mode" (switches to Retro Mode), "RetroDECK" (plays
+   inside Gamemode) and "Install Windows Game" (the Windows game installer) to
+   the Steam library, with artwork. Uses Steam's own add-non-Steam-game command,
+   so Steam must be running; it waits for that.
+
+Each step is done once per user. A tile the user removes from Steam is not added back.
+"""
+import json
+import os
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, "/usr/lib/hammerdeck")
+import hdsteam  # noqa: E402
+
+HOME = os.path.expanduser("~")
+STATE_FILE = os.path.join(HOME, ".local/share/hammerdeck/user-setup.json")
+RD_FILES = "/var/lib/flatpak/app/net.retrodeck.retrodeck/current/active/files"
+ES_SYSTEMS = RD_FILES + "/retrodeck/components/es-de/share/es-de/resources/systems/linux/es_systems.xml"
+RD_CONFIG = os.path.join(HOME, ".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json")
+RD_HOME = os.path.join(HOME, "retrodeck")
+ART = "/usr/share/hammerdeck/steam"
+
+SHORTCUTS = [
+    {
+        "name": "Retro Mode",
+        "desktop": "/usr/share/applications/hammerdeck-retro-mode.desktop",
+        "art": {k: f"{ART}/retro-mode-{k}.png" for k in ("portrait", "banner", "hero", "logo")},
+    },
+    {
+        "name": "RetroDECK",
+        "desktop": "/var/lib/flatpak/exports/share/applications/net.retrodeck.retrodeck.desktop",
+        "art": {k: f"{RD_FILES}/retrodeck/steam_grid/{k}.png" for k in ("portrait", "banner", "hero", "logo")},
+    },
+    {
+        "name": "Install Windows Game",
+        "desktop": "/usr/share/applications/hammerdeck-windows-installer.desktop",
+        "art": {k: f"{ART}/windows-installer-{k}.png" for k in ("portrait", "banner", "hero", "logo")},
+    },
+]
+
+ROMS_README = """Put your ROMs here, one folder per system (snes, gba, psx, n64, ...).
+Each folder is named the way ES-DE expects. Open the folder for a system and
+copy its games in.
+
+The first time you open RetroDECK or Retro Mode, choose "Internal Storage" /
+"Home Directory" so it uses this folder. Anything you copied here is kept.
+"""
+BIOS_README = """Put BIOS and firmware files here (needed for PlayStation, Sega CD,
+Saturn, Dreamcast and some others). After RetroDECK is set up, its
+Configurator has a BIOS checker that shows which files are missing.
+"""
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def load_state():
+    try:
+        with open(STATE_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    tmp = STATE_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f, indent=1)
+    os.replace(tmp, STATE_FILE)
+
+
+# ---------- 1. ROM/BIOS folders ----------
+
+def setup_folders(state):
+    """Returns True when finished (done or not needed), False to retry later."""
+    if state.get("folders"):
+        return True
+    if os.path.exists(RD_CONFIG) or os.path.lexists(RD_HOME):
+        log("RetroDECK already set up or ~/retrodeck exists; leaving folders alone")
+        state["folders"] = True
+        return True
+    if not os.path.exists(ES_SYSTEMS):
+        log("RetroDECK not installed yet; will create folders once it is")
+        return False
+
+    systems = set()
+    for path in ET.parse(ES_SYSTEMS).getroot().iter("path"):
+        text = (path.text or "").strip()
+        if text.startswith("%ROMPATH%/"):
+            name = text[len("%ROMPATH%/"):]
+            if name and "/" not in name and ".." not in name:
+                systems.add(name)
+
+    roms = os.path.join(RD_HOME, "roms")
+    bios = os.path.join(RD_HOME, "bios")
+    for s in sorted(systems):
+        os.makedirs(os.path.join(roms, s), exist_ok=True)
+    os.makedirs(bios, exist_ok=True)
+    with open(os.path.join(roms, "README.txt"), "w") as f:
+        f.write(ROMS_README)
+    with open(os.path.join(bios, "README.txt"), "w") as f:
+        f.write(BIOS_README)
+    log(f"Created {roms} ({len(systems)} systems) and {bios}")
+    state["folders"] = True
+    return True
+
+
+# ---------- 2. Steam tiles ----------
+
+def setup_shortcuts(state):
+    done = state.setdefault("shortcuts", {})
+    pending = [s for s in SHORTCUTS if not done.get(s["name"])]
+    if not pending:
+        return True
+    if not hdsteam.steam_ready():
+        return False
+
+    for s in pending:
+        if not hdsteam.find_shortcut(s["name"])[0] and not os.path.exists(s["desktop"]):
+            log(f"{s['desktop']} not there yet; will add '{s['name']}' later")
+            continue
+        log(f"Adding '{s['name']}' to Steam (if it isn't there already)")
+        userdir, _ = hdsteam.add_to_steam(s["desktop"], s["name"], s["art"])
+        if not userdir:
+            log(f"Steam didn't add '{s['name']}'; will try again next login")
+            state["_retry_next_login"] = True
+            continue
+        done[s["name"]] = True
+    return all(done.get(s["name"]) for s in SHORTCUTS)
+
+
+def main():
+    state = load_state()
+    state.pop("_retry_next_login", None)
+    deadline = time.time() + 45 * 60  # first boot: wait for app downloads and Steam
+    while True:
+        folders_done = setup_folders(state)
+        shortcuts_done = setup_shortcuts(state)
+        retry_later = state.pop("_retry_next_login", False)
+        save_state(state)
+        if (folders_done and shortcuts_done) or retry_later or time.time() > deadline:
+            break
+        time.sleep(30)
+
+
+if __name__ == "__main__":
+    main()

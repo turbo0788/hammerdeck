@@ -4,7 +4,7 @@ A console-style gaming OS built on [Bazzite](https://bazzite.gg):
 
 - **SteamOS-style Gamemode** at boot (from Bazzite)
 - **Batocera-style retro emulation** via RetroDECK (ES-DE frontend + emulators)
-- **Easy Windows game installs**: Heroic, Faugus, and Lutris now; a one-click `.exe` installer later
+- **One-click Windows game installs**: double-click a game's setup `.exe` and it ends up in Steam, with artwork. Heroic, Faugus and Lutris are there too
 
 HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on top of the latest Bazzite, so every Bazzite fix is included automatically. This repo only holds the HammerDeck-specific changes.
 
@@ -25,7 +25,9 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 | `system_files/usr/share/gamescope-session-plus/sessions.d/hammerdeck-retro` | Runs Retro Mode through Bazzite's Gamemode session runner, and returns to Gamemode when ES-DE quits |
 | `system_files/usr/libexec/hammerdeck/retro-session.sh` | Starts RetroDECK inside the Retro Mode session |
 | `system_files/usr/libexec/hammerdeck/retro-mode` | Switches to Retro Mode (run by the "Retro Mode" tile in Steam and the app menu) |
-| `system_files/usr/libexec/hammerdeck/retro-setup` | Runs at login: creates the ROM/BIOS folders and adds the Retro Mode and RetroDECK tiles to Steam |
+| `system_files/usr/libexec/hammerdeck/user-setup` | Runs at login: creates the ROM/BIOS folders and adds the Retro Mode, RetroDECK and Install Windows Game tiles to Steam |
+| `system_files/usr/libexec/hammerdeck/windows-installer` | The **Windows Game Installer** (see below) |
+| `system_files/usr/lib/hammerdeck/` | Shared Python code: adding games to Steam (`hdsteam.py`) and drawing Steam artwork (`hdart.py`) |
 | `image-template.env` | Image name, description, your GitHub username |
 | `disk_config/` | Settings for building an install ISO |
 
@@ -155,9 +157,39 @@ Retro Mode turns the machine into a Batocera-style retro console: ES-DE (from Re
 
 **ROMs and BIOS:** each user gets `~/retrodeck/roms/<system>` (one folder per system ES-DE knows: `snes`, `gba`, `psx`, ...) and `~/retrodeck/bios` on first login, so games can be copied in before RetroDECK is ever opened. When RetroDECK's first-time setup asks where to store data, choose **Internal Storage**: it keeps these folders and everything in them. To use an SD card instead, choose SD Card and move the files over.
 
-**Steam tiles:** HammerDeck adds both tiles, with artwork, the first time Steam has been running for a minute after login. They're added once; if you remove one from Steam, it stays removed. The artwork shows after the next Steam restart. To redo the setup, delete `~/.local/share/hammerdeck/retro-setup.json` and log in again.
+**Steam tiles:** HammerDeck adds its tiles (Retro Mode, RetroDECK, Install Windows Game), with artwork, the first time Steam has been running for a minute after login. They're added once; if you remove one from Steam, it stays removed. The artwork shows after the next Steam restart. To redo the setup, delete `~/.local/share/hammerdeck/user-setup.json` and log in again.
 
 How it works: Retro Mode is a `gamescope-session-plus` client, the same runner Bazzite uses for Gamemode, so screen rotation, handheld quirks and resolution behave the same. The tile runs `steamosctl switch-to-desktop-mode hammerdeck-retro.desktop`, the same command Steam's "Switch to Desktop" uses with a different session. The Retro Mode artwork comes from `python3 branding/make_steam_art.py` (output in `build_files/branding/steam/`).
+
+## Windows games
+
+**Double-click a Windows game's setup `.exe` (or `.msi`) in the desktop**, or pick the **Install Windows Game** tile in Steam and choose the file (it opens in `~/Downloads`). HammerDeck asks what to do:
+
+| Choice | What happens |
+|---|---|
+| **Install it** | For setup programs. Asks the game's name (it reads it from the installer when it can), makes a Proton setup just for this game, runs the installer, finds the game's `.exe` and adds the game to Steam with artwork |
+| **Add it to Steam as it is** | For games that are already unpacked: the `.exe` you opened *is* the game |
+| **Just run it once** | Runs it with Proton without adding anything to Steam |
+
+Tips:
+- **Keep the installer's suggested install folder.** HammerDeck looks for the game inside its own Proton setup.
+- **The first install takes a few extra minutes**, because Proton (GE-Proton) and its runtime are downloaded once (about 1 GB).
+- If HammerDeck can't tell which program is the game (for example, the installer made no shortcuts), it shows a list with its best guess on top.
+
+**Where things go:** each game gets `~/Games/HammerDeck/<Game>/`:
+
+| Path | What it is |
+|---|---|
+| `prefix/` | The game's own Windows setup (Proton prefix). The game is installed in `prefix/drive_c/` |
+| `launch.sh` | What Steam runs. It starts the game with the GE-Proton version it was installed with, so a Proton update can't break a working game. To try another Proton, set `PROTONPATH` at the top |
+| `art/` | The artwork |
+| `install.log` | Proton's output, for troubleshooting |
+
+The game also appears in the desktop app menu (`~/.local/share/applications/hammerdeck-game-*.desktop`). **To uninstall**, remove the game from Steam and delete its folder in `~/Games/HammerDeck/`.
+
+**Artwork:** by default HammerDeck draws its own: the game's icon (taken from its `.exe`) and its name in HammerDeck's red-and-chrome style. For real cover art, get a free API key at [steamgriddb.com](https://www.steamgriddb.com/profile/preferences/api) and save it in `~/.config/hammerdeck/steamgriddb.key`. HammerDeck then downloads the game's cover, banner, header and logo from SteamGridDB (it sends the game's name to look them up). You can also change any game's art later with SGDBoop.
+
+How it works: games run with `umu-run` (the launcher Heroic and Faugus use for Proton outside Steam) and are added with Steam's own add-non-Steam-game command (`steamos-add-to-steam`). The game's `.exe` is found from the Start-menu and desktop shortcuts the installer creates, ignoring uninstallers and redistributables. If there are none, HammerDeck checks every new `.exe`. Double-clicking `.exe`/`.msi` files is set up in `/etc/xdg/mimeapps.list` (section 3b of `build.sh`). Protontricks and Faugus are still under right-click → Open With.
 
 ## Day-to-day changes
 
@@ -176,7 +208,10 @@ How it works: Retro Mode is a `gamescope-session-plus` client, the same runner B
   - [x] "Retro Mode" and "RetroDECK" tiles in Steam, with artwork
   - [x] Create ROM/BIOS folders ahead of time
   - [ ] Test on real hardware
-- [ ] **Phase 3:** **one-click Windows installer.** Double-click a `setup.exe` or `.msi` → it creates a Proton prefix, runs the installer, finds the game's exe, and adds it to Steam with artwork.
+- [ ] **Phase 3:** **one-click Windows installer.**
+  - [x] Double-click a `setup.exe` or `.msi` → it creates a Proton prefix, runs the installer, finds the game's exe, and adds it to Steam with artwork
+  - [x] "Install Windows Game" tile for Gamemode; portable games; optional SteamGridDB art
+  - [ ] Test with real game installers (GOG, itch.io, and the like) on hardware
 - [x] **Phase 4:** branding: name, logo, wallpaper, boot splash, Steam boot/sleep videos, terminal banner
 
 ## Known limits
