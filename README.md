@@ -21,8 +21,11 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 | `system_files/usr/share/hammerdeck/flatpaks.list` | **Apps to install.** Edit this to add/remove apps |
 | `system_files/usr/libexec/hammerdeck/install-flatpaks.sh` | Installs the apps in the list on boot (only re-runs when the list changes) |
 | `system_files/usr/lib/systemd/system/hammerdeck-flatpaks.service` | Runs the installer in the background at boot |
-| `system_files/usr/share/wayland-sessions/hammerdeck-retro.desktop` | Adds **HammerDeck Retro Mode** to the login screen's session list |
-| `system_files/usr/libexec/hammerdeck/retro-session.sh` | Launches RetroDECK full screen in Gamescope (experimental) |
+| `system_files/usr/share/wayland-sessions/hammerdeck-retro.desktop` | The **HammerDeck Retro Mode** session |
+| `system_files/usr/share/gamescope-session-plus/sessions.d/hammerdeck-retro` | Runs Retro Mode through Bazzite's Gamemode session runner, and returns to Gamemode when ES-DE quits |
+| `system_files/usr/libexec/hammerdeck/retro-session.sh` | Starts RetroDECK inside the Retro Mode session |
+| `system_files/usr/libexec/hammerdeck/retro-mode` | Switches to Retro Mode (run by the "Retro Mode" tile in Steam and the app menu) |
+| `system_files/usr/libexec/hammerdeck/retro-setup` | Runs at login: creates the ROM/BIOS folders and adds the Retro Mode and RetroDECK tiles to Steam |
 | `image-template.env` | Image name, description, your GitHub username |
 | `disk_config/` | Settings for building an install ISO |
 
@@ -142,6 +145,20 @@ Left as Bazzite on purpose:
 
 To turn the Steam videos off on a machine: `ujust configure-override-videos disable`.
 
+## Retro Mode
+
+Retro Mode turns the machine into a Batocera-style retro console: ES-DE (from RetroDECK) runs full screen with no Steam in the way.
+
+- **Getting in:** pick the **Retro Mode** tile in your Steam library (or "Retro Mode" in the desktop app menu).
+- **Getting out:** quit ES-DE (Start → Quit). You're back in Gamemode. Rebooting also always comes back to Gamemode.
+- **Just want to play retro games inside Gamemode?** The **RetroDECK** tile in Steam runs ES-DE as a normal game, with the Steam overlay.
+
+**ROMs and BIOS:** each user gets `~/retrodeck/roms/<system>` (one folder per system ES-DE knows: `snes`, `gba`, `psx`, ...) and `~/retrodeck/bios` on first login, so games can be copied in before RetroDECK is ever opened. When RetroDECK's first-time setup asks where to store data, choose **Internal Storage**: it keeps these folders and everything in them. To use an SD card instead, choose SD Card and move the files over.
+
+**Steam tiles:** HammerDeck adds both tiles, with artwork, the first time Steam has been running for a minute after login. They're added once; if you remove one from Steam, it stays removed. The artwork shows after the next Steam restart. To redo the setup, delete `~/.local/share/hammerdeck/retro-setup.json` and log in again.
+
+How it works: Retro Mode is a `gamescope-session-plus` client, the same runner Bazzite uses for Gamemode, so screen rotation, handheld quirks and resolution behave the same. The tile runs `steamosctl switch-to-desktop-mode hammerdeck-retro.desktop`, the same command Steam's "Switch to Desktop" uses with a different session. The Retro Mode artwork comes from `python3 branding/make_steam_art.py` (output in `build_files/branding/steam/`).
+
 ## Day-to-day changes
 
 - **Add or remove an app:** edit `flatpaks.list` and push. Machines install new apps on their next boot after updating.
@@ -154,7 +171,11 @@ To turn the Steam videos off on a machine: `ujust configure-override-videos disa
 
 - [x] **Phase 1:** custom image, bundled apps, Retro Mode session (experimental). Tested in a VMware VM: the switch, app install and session file all work.
 - [x] AMD/Intel and NVIDIA versions
-- [ ] **Phase 2:** polish Retro Mode. Test it on hardware, add a "switch to Retro Mode" shortcut inside Gamemode, and pre-create ROM/BIOS folders.
+- [ ] **Phase 2:** polish Retro Mode.
+  - [x] Run it through Bazzite's Gamemode session runner; quitting ES-DE returns to Gamemode
+  - [x] "Retro Mode" and "RetroDECK" tiles in Steam, with artwork
+  - [x] Create ROM/BIOS folders ahead of time
+  - [ ] Test on real hardware
 - [ ] **Phase 3:** **one-click Windows installer.** Double-click a `setup.exe` or `.msi` → it creates a Proton prefix, runs the installer, finds the game's exe, and adds it to Steam with artwork.
 - [x] **Phase 4:** branding: name, logo, wallpaper, boot splash, Steam boot/sleep videos, terminal banner
 
@@ -162,6 +183,6 @@ To turn the Steam videos off on a machine: `ujust configure-override-videos disa
 
 - Online games with kernel anti-cheat that block Linux won't run. No OS can fix that.
 - Older NVIDIA cards (pre-GTX 16 series) have weak support on Bazzite.
-- Retro Mode hasn't been tested on real hardware yet.
+- Retro Mode hasn't been fully tested on real hardware yet.
 
 Built from the [Universal Blue image template](https://github.com/ublue-os/image-template).

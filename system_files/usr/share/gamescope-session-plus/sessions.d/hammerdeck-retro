@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# HammerDeck Retro Mode: a gamescope-session-plus "client" that runs RetroDECK
+# (ES-DE) full screen instead of Steam. gamescope-session-plus handles the screen,
+# rotation and device quirks exactly like Gamemode does.
+# Started by /usr/share/wayland-sessions/hammerdeck-retro.desktop.
+
+CLIENTCMD="/usr/libexec/hammerdeck/retro-session.sh"
+
+# Quitting ES-DE (or RetroDECK not starting) goes back to Steam Gamemode,
+# so a handheld never gets stuck at a login screen.
+post_client_shutdown() {
+	steamosctl switch-to-game-mode || true
+}
+
+# gamescope-session-plus calls this if the session keeps crashing on start.
+short_session_recover() {
+	steamosctl switch-to-game-mode || true
+}

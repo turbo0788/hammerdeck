@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=HammerDeck Retro Mode
 Comment=Full-screen retro console mode (ES-DE via RetroDECK), Batocera-style
-Exec=/usr/libexec/hammerdeck/retro-session.sh
+Exec=gamescope-session-plus hammerdeck-retro
 Type=Application
 DesktopNames=gamescope

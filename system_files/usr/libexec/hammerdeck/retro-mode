@@ -1,0 +1,5 @@
+#!/bin/bash
+# Switch from Gamemode (or the desktop) to HammerDeck Retro Mode.
+# This is what the "Retro Mode" tile in Steam and the app-menu entry run.
+# It's a one-time switch: quitting ES-DE, or rebooting, comes back to Gamemode.
+exec steamosctl switch-to-desktop-mode hammerdeck-retro.desktop

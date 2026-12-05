@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Retro Mode
+Comment=Switch to HammerDeck Retro Mode (full-screen ES-DE). Quit ES-DE to come back.
+Exec=/usr/libexec/hammerdeck/retro-mode
+Icon=hammerdeck-retro-mode
+Terminal=false
+Type=Application
+Categories=Game;
+StartupNotify=false

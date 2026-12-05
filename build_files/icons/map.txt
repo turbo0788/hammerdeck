@@ -14,7 +14,7 @@ input      input-gaming preferences-desktop-gaming
 power      system-shutdown
 restart    system-reboot
 sleep      system-suspend
-emulation  net.retrodeck.retrodeck
+emulation  net.retrodeck.retrodeck hammerdeck-retro-mode
 heroic     com.heroicgameslauncher.hgl heroic
 flatseal   com.github.tchx84.Flatseal
 discover   plasmadiscover org.kde.discover

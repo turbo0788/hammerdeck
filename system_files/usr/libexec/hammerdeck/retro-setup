@@ -1,0 +1,258 @@
+#!/usr/bin/python3
+"""HammerDeck Retro Mode setup, run at login for each user (hammerdeck-retro-setup.service).
+
+1. ROM/BIOS folders: creates ~/retrodeck/roms/<system> for every system ES-DE knows,
+   plus ~/retrodeck/bios, so ROMs can be copied in before RetroDECK is first opened.
+   RetroDECK's first-time setup ("Internal Storage") keeps these folders and their contents.
+   Skipped if RetroDECK is already set up or ~/retrodeck already exists.
+
+2. Steam tiles: adds "Retro Mode" (switches to Retro Mode) and "RetroDECK" (plays
+   inside Gamemode) to the Steam library, with artwork. Uses Steam's own
+   add-non-Steam-game command, so Steam must be running; it waits for that.
+
+Each step is done once per user. A tile the user removes from Steam is not added back.
+"""
+import json
+import os
+import shutil
+import struct
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+HOME = os.path.expanduser("~")
+STATE_FILE = os.path.join(HOME, ".local/share/hammerdeck/retro-setup.json")
+RD_FILES = "/var/lib/flatpak/app/net.retrodeck.retrodeck/current/active/files"
+ES_SYSTEMS = RD_FILES + "/retrodeck/components/es-de/share/es-de/resources/systems/linux/es_systems.xml"
+RD_CONFIG = os.path.join(HOME, ".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json")
+RD_HOME = os.path.join(HOME, "retrodeck")
+STEAM = os.path.join(HOME, ".local/share/Steam")
+ART = "/usr/share/hammerdeck/steam"
+
+SHORTCUTS = [
+    {
+        "name": "Retro Mode",
+        "desktop": "/usr/share/applications/hammerdeck-retro-mode.desktop",
+        "art": {"p": f"{ART}/retro-mode-portrait.png", "": f"{ART}/retro-mode-banner.png",
+                "_hero": f"{ART}/retro-mode-hero.png", "_logo": f"{ART}/retro-mode-logo.png"},
+    },
+    {
+        "name": "RetroDECK",
+        "desktop": "/var/lib/flatpak/exports/share/applications/net.retrodeck.retrodeck.desktop",
+        "art": {"p": f"{RD_FILES}/retrodeck/steam_grid/portrait.png", "": f"{RD_FILES}/retrodeck/steam_grid/banner.png",
+                "_hero": f"{RD_FILES}/retrodeck/steam_grid/hero.png", "_logo": f"{RD_FILES}/retrodeck/steam_grid/logo.png"},
+    },
+]
+
+ROMS_README = """Put your ROMs here, one folder per system (snes, gba, psx, n64, ...).
+Each folder is named the way ES-DE expects. Open the folder for a system and
+copy its games in.
+
+The first time you open RetroDECK or Retro Mode, choose "Internal Storage" /
+"Home Directory" so it uses this folder. Anything you copied here is kept.
+"""
+BIOS_README = """Put BIOS and firmware files here (needed for PlayStation, Sega CD,
+Saturn, Dreamcast and some others). After RetroDECK is set up, its
+Configurator has a BIOS checker that shows which files are missing.
+"""
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def load_state():
+    try:
+        with open(STATE_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    tmp = STATE_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f, indent=1)
+    os.replace(tmp, STATE_FILE)
+
+
+# ---------- 1. ROM/BIOS folders ----------
+
+def setup_folders(state):
+    """Returns True when finished (done or not needed), False to retry later."""
+    if state.get("folders"):
+        return True
+    if os.path.exists(RD_CONFIG) or os.path.lexists(RD_HOME):
+        log("RetroDECK already set up or ~/retrodeck exists; leaving folders alone")
+        state["folders"] = True
+        return True
+    if not os.path.exists(ES_SYSTEMS):
+        log("RetroDECK not installed yet; will create folders once it is")
+        return False
+
+    systems = set()
+    for path in ET.parse(ES_SYSTEMS).getroot().iter("path"):
+        text = (path.text or "").strip()
+        if text.startswith("%ROMPATH%/"):
+            name = text[len("%ROMPATH%/"):]
+            if name and "/" not in name and ".." not in name:
+                systems.add(name)
+
+    roms = os.path.join(RD_HOME, "roms")
+    bios = os.path.join(RD_HOME, "bios")
+    for s in sorted(systems):
+        os.makedirs(os.path.join(roms, s), exist_ok=True)
+    os.makedirs(bios, exist_ok=True)
+    with open(os.path.join(roms, "README.txt"), "w") as f:
+        f.write(ROMS_README)
+    with open(os.path.join(bios, "README.txt"), "w") as f:
+        f.write(BIOS_README)
+    log(f"Created {roms} ({len(systems)} systems) and {bios}")
+    state["folders"] = True
+    return True
+
+
+# ---------- 2. Steam tiles ----------
+
+def read_shortcuts(path):
+    """Parses Steam's binary shortcuts.vdf into {AppName: appid}."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return {}
+    pos = 0
+
+    def cstr():
+        nonlocal pos
+        end = data.index(b"\x00", pos)
+        s = data[pos:end].decode("utf-8", "replace")
+        pos = end + 1
+        return s
+
+    def obj():
+        nonlocal pos
+        out = {}
+        while pos < len(data):
+            t = data[pos]
+            pos += 1
+            if t == 0x08:
+                return out
+            key = cstr()
+            if t == 0x00:
+                out[key] = obj()
+            elif t == 0x01:
+                out[key] = cstr()
+            elif t == 0x02:
+                out[key] = struct.unpack_from("<I", data, pos)[0]
+                pos += 4
+            else:
+                raise ValueError(f"unknown VDF type {t}")
+        return out
+
+    try:
+        root = obj()
+    except (ValueError, IndexError, struct.error):
+        return {}
+    result = {}
+    for entry in root.get("shortcuts", {}).values():
+        if isinstance(entry, dict):
+            name = entry.get("AppName") or entry.get("appname")
+            if name:
+                result[name] = entry.get("appid")
+    return result
+
+
+def steam_users():
+    base = os.path.join(STEAM, "userdata")
+    try:
+        return [os.path.join(base, d) for d in os.listdir(base) if d.isdigit() and d != "0"]
+    except OSError:
+        return []
+
+
+def find_shortcut(name):
+    """Returns (userdir, appid) if any Steam user has a shortcut with this name."""
+    for u in steam_users():
+        found = read_shortcuts(os.path.join(u, "config", "shortcuts.vdf"))
+        if name in found:
+            return u, found[name]
+    return None, None
+
+
+def steam_ready():
+    """Steam is running, logged in, and has been up for a minute."""
+    try:
+        out = subprocess.run(["pgrep", "-x", "-o", "steam"], capture_output=True, text=True).stdout.split()
+        if not out:
+            return False
+        with open(f"/proc/{out[0]}/stat") as f:
+            start_ticks = int(f.read().rsplit(")", 1)[1].split()[19])
+        with open("/proc/uptime") as f:
+            uptime = float(f.read().split()[0])
+        age = uptime - start_ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        return False
+    return age > 60 and bool(steam_users())
+
+
+def add_art(userdir, appid, art):
+    if appid is None:
+        return
+    grid = os.path.join(userdir, "config", "grid")
+    os.makedirs(grid, exist_ok=True)
+    for suffix, src in art.items():
+        dst = os.path.join(grid, f"{appid}{suffix}.png")
+        if os.path.exists(src) and not os.path.exists(dst):
+            shutil.copyfile(src, dst)
+
+
+def setup_shortcuts(state):
+    done = state.setdefault("shortcuts", {})
+    pending = [s for s in SHORTCUTS if not done.get(s["name"])]
+    if not pending:
+        return True
+    if not steam_ready():
+        return False
+
+    for s in pending:
+        userdir, appid = find_shortcut(s["name"])
+        if userdir:
+            log(f"Steam already has '{s['name']}'")
+        else:
+            if not os.path.exists(s["desktop"]):
+                log(f"{s['desktop']} not there yet; will add '{s['name']}' later")
+                continue
+            log(f"Adding '{s['name']}' to Steam")
+            subprocess.run(["steamos-add-to-steam", s["desktop"]], check=False)
+            for _ in range(30):  # Steam saves shortcuts.vdf a moment later
+                time.sleep(2)
+                userdir, appid = find_shortcut(s["name"])
+                if userdir:
+                    break
+            if not userdir:
+                log(f"Steam didn't add '{s['name']}'; will try again next login")
+                state["_retry_next_login"] = True
+                continue
+        add_art(userdir, appid, s["art"])
+        done[s["name"]] = True
+    return all(done.get(s["name"]) for s in SHORTCUTS)
+
+
+def main():
+    state = load_state()
+    state.pop("_retry_next_login", None)
+    deadline = time.time() + 45 * 60  # first boot: wait for app downloads and Steam
+    while True:
+        folders_done = setup_folders(state)
+        shortcuts_done = setup_shortcuts(state)
+        retry_later = state.pop("_retry_next_login", False)
+        save_state(state)
+        if (folders_done and shortcuts_done) or retry_later or time.time() > deadline:
+            break
+        time.sleep(30)
+
+
+if __name__ == "__main__":
+    main()

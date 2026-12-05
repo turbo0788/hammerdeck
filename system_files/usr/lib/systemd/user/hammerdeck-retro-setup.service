@@ -1,0 +1,11 @@
+[Unit]
+Description=HammerDeck: Retro Mode setup (ROM/BIOS folders, Steam tiles)
+
+[Service]
+# simple (not oneshot) so login doesn't wait; it may wait for Steam and first-boot downloads
+Type=simple
+ExecStart=/usr/libexec/hammerdeck/retro-setup
+Nice=10
+
+[Install]
+WantedBy=default.target
