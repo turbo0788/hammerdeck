@@ -4,8 +4,10 @@ HammerDeck boot screen (Plymouth) and Steam startup video.
 
 Boot screen, from source/boot-splash.mp4 (Gemini, 1280x720, 24 fps, 10 s: the
 hammer strikes the anvil, then HAMMERDECK OS and a "BOOTING SYSTEM" bar fill):
-  build_files/branding/plymouth/frame-N.png, 120 frames at 12 fps, 960x540,
-  256 colours (keeps the boot image small), plus prompt.png and bullet.png for
+  build_files/branding/plymouth/frame-N.png, 120 frames at 12 fps, 1920x1080
+  (enlarged once here with Lanczos plus a light sharpen, which looks crisper than
+  Plymouth enlarging a smaller frame at boot), 256 colours (keeps the boot image
+  smaller: about 85 MB), plus prompt.png and bullet.png for
   the disk-password box. The Plymouth script plays them once and then loops
   the calm last second (full bar) until the desktop is ready.
 
@@ -42,8 +44,16 @@ STARTUP_SRC = os.path.join(HERE, "source", "startup-video.mp4")
 BRANDING = os.path.join(HERE, "..", "build_files", "branding")
 OUT = os.path.join(HERE, "..", "build_files", "branding", "plymouth")
 
+FRAME = (1920, 1080)         # boot and shutdown frame size (the source video is 1280x720)
 BOX = (230, 115, 460, 315)   # area around the handheld icon (x0, y0, x1, y1)
 APPEARS = 99                 # first frame (1-based) where the icon starts fading in
+
+
+def enlarge(im):
+    """A source frame at FRAME size: Lanczos, then a light sharpen so the
+    enlarged edges stay crisp."""
+    im = im.resize(FRAME, Image.LANCZOS)
+    return im.filter(ImageFilter.UnsharpMask(radius=1.6, percent=55, threshold=2))
 
 
 def load_frames(tmp, src):
@@ -206,7 +216,7 @@ def boot_frames():
             shutil.rmtree(OUT)
         os.makedirs(OUT)
         for k, i in enumerate(range(0, len(paths), 2)):          # 24 -> 12 fps
-            fr = Image.open(paths[i]).convert("RGB").resize((960, 540), Image.LANCZOS)
+            fr = enlarge(Image.open(paths[i]).convert("RGB"))
             fr = fr.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
             fr.save(os.path.join(OUT, f"frame-{k}.png"), optimize=True)
         print("boot frames:", len(os.listdir(OUT)))
@@ -278,15 +288,18 @@ def shutdown_frames():
                 a, b = (a if a is not None else b), (b if b is not None else a)
                 t = 0 if a == b else (k - a) / (b - a)
                 centres[k] = tuple(centres[a][n] * (1 - t) + centres[b][n] * t for n in (0, 1))
-        font = _font(22)
+        # the old lettering is painted out at the source size, the frame enlarged,
+        # and the new text drawn at full size so it's sharp
+        scale = FRAME[0] / srcs[0].shape[1]
+        font = _font(round(22 * scale))
         text = "SHUTTING DOWN..."
 
         def retitle(bgr, mask, centre):
             bgr = cv2.inpaint(bgr, mask, 5, cv2.INPAINT_TELEA)
-            im = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+            im = enlarge(Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)))
             d = ImageDraw.Draw(im)
             bb = d.textbbox((0, 0), text, font=font)
-            cx, cy = centre
+            cx, cy = ((centre[0] + 0.5) * scale - 0.5, (centre[1] + 0.5) * scale - 0.5)
             d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], cy - (bb[3] - bb[1]) / 2 - bb[1]), text,
                    font=font, fill=(214, 214, 218))
             return im
@@ -294,7 +307,7 @@ def shutdown_frames():
         if os.path.isdir(out):
             shutil.rmtree(out)
         os.makedirs(out)
-        frames = [retitle(b, m, c).resize((960, 540), Image.LANCZOS) for b, m, c in zip(srcs, masks, centres)]
+        frames = [retitle(b, m, c) for b, m, c in zip(srcs, masks, centres)]
         last = frames[-1]
         for k in range(1, 9):                                    # fade to black
             frames.append(Image.blend(last, Image.new("RGB", last.size), k / 8))
@@ -311,7 +324,8 @@ def prompt_images():
     from PIL import ImageFont
     font = None
     for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-              "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf"):
+              "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/google-noto/NotoSans-Bold.ttf"):     # HammerDeck/Bazzite has no DejaVu
         if os.path.exists(f):
             font = ImageFont.truetype(f, 26)
             break

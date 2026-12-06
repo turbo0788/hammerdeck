@@ -26,10 +26,10 @@ if (mode == "shutdown" || mode == "reboot") {
 fun layout() {
     global.sw = Window.GetWidth();
     global.sh = Window.GetHeight();
-    sc = global.sw / 960;
-    if (global.sh / 540 > sc) sc = global.sh / 540;
-    global.fw = Math.Int(960 * sc + 0.5);
-    global.fh = Math.Int(540 * sc + 0.5);
+    sc = global.sw / 1920;
+    if (global.sh / 1080 > sc) sc = global.sh / 1080;
+    global.fw = Math.Int(1920 * sc + 0.5);
+    global.fh = Math.Int(1080 * sc + 0.5);
     global.anim.SetX(Window.GetX() + Math.Int((global.sw - global.fw) / 2));
     global.anim.SetY(Window.GetY() + Math.Int((global.sh - global.fh) / 2));
 }
