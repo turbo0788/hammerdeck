@@ -76,8 +76,9 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 | Name "HammerDeck" | About screen, `fastfetch`, boot menu |
 | HD shield logo | About screen, start-menu button, KDE loading screen, app icon (`hammerdeck-logo`) |
 | Wallpaper | Desktop, lock screen, login screen |
-| Boot screen (hammer strikes the anvil, "BOOTING SYSTEM" bar) | Full screen while the machine starts |
-| Startup video (6 s, lightning + "BOOTING SYSTEM") | Steam Gamemode startup |
+| Boot screen (the anvil builds itself, "SYSTEM INITIALIZING...") | Full screen while the machine starts |
+| Shutdown screen (the same, backwards, "SHUTTING DOWN...", fade to black) | Full screen while shutting down or restarting |
+| Startup video (9 s, the hammer strikes the anvil, "BOOTING SYSTEM" bar) | Steam Gamemode startup |
 | Sleep video (1 s) | Steam Gamemode suspend |
 | Welcome banner | Every new terminal |
 
@@ -86,12 +87,12 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 | File | What it is |
 |---|---|
 | `asset-sheet.jpg` | Gemini asset sheet (HD shield + HAMMERDECK OS lettering) |
-| `boot-splash.mp4` | Gemini hammer-and-anvil animation used for the boot screen |
-| `startup-video.mp4` | Gemini lightning animation used for the Steam Gaming Mode startup video (the Steam Deck icon in it is redrawn as a generic handheld) |
+| `boot-splash.mp4` | Gemini animation of the anvil building itself, used for the boot and shutdown screens |
+| `startup-video.mp4` | Gemini hammer-strikes-the-anvil animation, used for the Steam Gaming Mode startup video |
 | `wallpaper.png` | Finished wallpaper artwork: the Gemini HAMMERDECK wallpaper with the Steam Deck parts removed and the Adobe Firefly handheld's controls (Y/X/B/A, stick, grip light, D-pad) put in. Assembled once by hand. |
 | `emblem-sheet.png` | The Adobe Firefly sheet those controls came from |
 
-`python3 branding/prepare_assets.py` cuts out the logo and lettering, scales the wallpaper to 4K, and writes the finished files to `build_files/branding/`. `python3 branding/make_bootsplash.py` turns `boot-splash.mp4` into the boot screen frames (`build_files/branding/plymouth/`) and `startup-video.mp4` into the Steam startup video (`build_files/branding/startup.webm`); the boot screen theme itself is in `build_files/plymouth/`. Commit and push, and the next build uses them.
+`python3 branding/prepare_assets.py` cuts out the logo and lettering, scales the wallpaper to 4K, and writes the finished files to `build_files/branding/`. `python3 branding/make_bootsplash.py` turns `boot-splash.mp4` into the boot and shutdown screen frames (`build_files/branding/plymouth/`, `plymouth-off/`) and `startup-video.mp4` into the Steam startup video (`build_files/branding/startup.webm`); the boot screen theme itself is in `build_files/plymouth/`. Commit and push, and the next build uses them.
 
 **App icons** (the metal-and-red tiles in `build_files/icons/`, used by the HammerDeck icon theme): `build_files/icons/map.txt` says which apps each tile stands in for. The tiles are finished images, except the ones made from other tiles: `python3 branding/make_app_icons.py` draws Claude, Claude-ubuntu (the distrobox launcher) and Godmode, and `python3 branding/make_steam_art.py` draws "Install" and the Steam tile art. After changing a tile, run `python3 branding/fill_icon_holes.py` (keeps the inside of every tile solid, so icons don't look washed out on light backgrounds), then those two. A few launchers point at a picture file instead of an icon name, which the theme can't override; `apply-theme.sh` points them at their HammerDeck icon at each desktop login, but only while they still use their original picture.
 

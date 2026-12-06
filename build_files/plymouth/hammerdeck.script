@@ -16,7 +16,7 @@ mode = Plymouth.GetMode();
 OFF = 0;
 if (mode == "shutdown" || mode == "reboot") {
     OFF = 1;
-    NFRAMES = 80;
+    NFRAMES = 108;
     PREFIX = "../../../hammerdeck/plymouth-off/off-";
 }
 
