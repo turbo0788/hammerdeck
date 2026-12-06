@@ -232,6 +232,10 @@ gtk-update-icon-cache -f "$IT" 2>/dev/null || true
 # icon theme too) and the artwork for their Steam tiles
 install -Dm644 "$B/steam/retro-mode-icon.png" /usr/share/icons/hicolor/256x256/apps/hammerdeck-retro-mode.png
 install -Dm644 "$B/steam/windows-installer-icon.png" /usr/share/icons/hicolor/256x256/apps/hammerdeck-windows-installer.png
+# Godmode and the claude-ubuntu distrobox launcher get pointed at these by
+# apply-theme.sh; hicolor so they still show with another icon theme
+install -Dm644 /ctx/icons/godmode.png /usr/share/icons/hicolor/256x256/apps/hammerdeck-godmode.png
+install -Dm644 /ctx/icons/claude-ubuntu.png /usr/share/icons/hicolor/256x256/apps/hammerdeck-claude-ubuntu.png
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 install -d /usr/share/hammerdeck/steam
 install -m644 "$B"/steam/*.png /usr/share/hammerdeck/steam/

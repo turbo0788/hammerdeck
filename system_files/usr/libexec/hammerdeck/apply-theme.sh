@@ -7,6 +7,26 @@ set -u
 DIR="$HOME/.local/share/hammerdeck"
 KW=$(command -v kwriteconfig6 || command -v kwriteconfig5 || true)
 
+# Every login: a few launchers point at a picture file instead of an icon name, so
+# the icon theme can't restyle them. Point them at their HammerDeck icon (also in
+# hicolor, so other icon themes still show it). Their installers rewrite these
+# files, hence every login. Only the original picture is replaced: if the user
+# picked a different icon, it stays.
+APPS="$HOME/.local/share/applications"
+relinked=0
+relink() {   # launcher file, original Icon= value, HammerDeck icon name
+    local f="$APPS/$1"
+    if [[ -f "$f" ]] && grep -qxF "Icon=$2" "$f"; then
+        sed -i "s|^Icon=$2\$|Icon=$3|" "$f" && relinked=1
+    fi
+}
+relink godmode.desktop "$HOME/.local/share/godmode-app/godmode.png" hammerdeck-godmode
+relink claude-ubuntu.desktop "$HOME/.local/share/icons/distrobox/ubuntu.png" hammerdeck-claude-ubuntu
+if [[ $relinked == 1 ]]; then
+    SY=$(command -v kbuildsycoca6 || command -v kbuildsycoca5 || true)
+    [[ -n "$SY" ]] && "$SY" >/dev/null 2>&1 || true
+fi
+
 # Step 2 (added later): HammerDeck icons and sounds, once, also for users who
 # already had step 1.
 if [[ ! -f "$DIR/theme-v2" ]]; then
