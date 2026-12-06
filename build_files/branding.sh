@@ -173,6 +173,7 @@ else
     echo 'DEFAULT_HOSTNAME="hammerdeck"' >> /usr/lib/os-release
 fi
 systemctl enable hammerdeck-hostname.service
+systemctl enable hammerdeck-boot-menu.timer
 
 ### 7. HammerDeck desktop theme (KDE): colours, taskbar, window glow, Konsole
 TH=/ctx/theme
@@ -282,7 +283,15 @@ install -Dm644 "$B/watermark.png" /usr/share/plymouth/themes/spinner/watermark.p
 T=/usr/share/plymouth/themes/hammerdeck
 install -d "$T"
 install -m644 /ctx/plymouth/hammerdeck.plymouth /ctx/plymouth/hammerdeck.script "$T/"
-install -m644 "$B"/plymouth/*.png "$T/"
+# Frames 0-35 (the first 3 s) go in the theme folder, which is copied into the boot
+# image; the rest go on the real system (see hammerdeck.script, EARLY) so the boot
+# image stays small and loads faster.
+install -d /usr/share/hammerdeck/plymouth-boot
+install -m644 "$B"/plymouth/prompt.png "$B"/plymouth/bullet.png "$T/"
+for f in "$B"/plymouth/frame-*.png; do
+    n="${f##*/frame-}"; n="${n%.png}"
+    if (( n < 36 )); then install -m644 "$f" "$T/"; else install -m644 "$f" /usr/share/hammerdeck/plymouth-boot/; fi
+done
 install -d /usr/share/hammerdeck/plymouth-off
 install -m644 "$B"/plymouth-off/*.png /usr/share/hammerdeck/plymouth-off/
 dnf5 install -y plymouth-plugin-script || true

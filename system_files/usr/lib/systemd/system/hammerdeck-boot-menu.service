@@ -1,0 +1,7 @@
+[Unit]
+Description=HammerDeck: keep the boot menu hidden after a good boot
+ConditionPathExists=/usr/bin/grub2-editenv
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/hammerdeck/boot-menu.sh

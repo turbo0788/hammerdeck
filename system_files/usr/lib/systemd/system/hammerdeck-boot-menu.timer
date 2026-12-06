@@ -1,0 +1,8 @@
+[Unit]
+Description=HammerDeck: mark the boot as good a minute after start-up
+
+[Timer]
+OnBootSec=60s
+
+[Install]
+WantedBy=timers.target

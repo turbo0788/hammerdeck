@@ -42,15 +42,28 @@ pos = 0;
 step = 1;
 tick = 0;
 
+# Only the first EARLY frames are inside the boot image (initramfs), which keeps
+# it small so the laptop gets to this screen sooner. The rest are on the real
+# system; Plymouth can load them once the system disk is mounted. Until then a
+# missing frame just keeps the current picture on screen.
+EARLY = 36;
+fun frame_file(n) {
+    if (global.OFF) return global.PREFIX + n + ".png";
+    if (n < global.EARLY) return "frame-" + n + ".png";
+    return "../../../hammerdeck/plymouth-boot/frame-" + n + ".png";
+}
+
 fun show_frame(n) {
     layout();
-    img = Image(global.PREFIX + n + ".png");
+    img = Image(frame_file(n));
+    if (!img) return 0;
     global.anim.SetImage(img.Scale(global.fw, global.fh));
     if (global.box_img) {
         global.box_x = Window.GetX() + Math.Int((global.sw - global.box_img.GetWidth()) / 2);
         global.box_y = Window.GetY() + Math.Int(global.sh * 0.80);
         global.box.SetPosition(global.box_x, global.box_y, 10);
     }
+    return 1;
 }
 show_frame(0);
 
@@ -59,16 +72,20 @@ fun refresh_callback() {
     if (global.tick < 4) return;           # ~50 Hz refresh -> about 12 fps
     global.tick = 0;
     if (global.OFF && global.pos >= global.NFRAMES - 1) return;   # shutdown: hold the last frame
-    global.pos = global.pos + global.step;
-    if (global.pos >= global.NFRAMES) {
-        global.pos = global.NFRAMES - 2;
-        global.step = -1;
+    next = global.pos + global.step;
+    nstep = global.step;
+    if (next >= global.NFRAMES) {
+        next = global.NFRAMES - 2;
+        nstep = -1;
     }
-    if (global.step < 0 && global.pos <= global.LOOP_FIRST) {
-        global.pos = global.LOOP_FIRST;
-        global.step = 1;
+    if (nstep < 0 && next <= global.LOOP_FIRST) {
+        next = global.LOOP_FIRST;
+        nstep = 1;
     }
-    show_frame(global.pos);
+    if (show_frame(next)) {                # not loadable yet: try the same frame next time
+        global.pos = next;
+        global.step = nstep;
+    }
 }
 Plymouth.SetRefreshFunction(refresh_callback);
 
