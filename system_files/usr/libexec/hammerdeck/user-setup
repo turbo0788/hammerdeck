@@ -11,9 +11,15 @@
    the Steam library, with artwork. Uses Steam's own add-non-Steam-game command,
    so Steam must be running; it waits for that.
 
+3. Boot mode: once, switches the laptop to start on the KDE desktop (instead of
+   Steam Game Mode) and stops Steam starting with the desktop, so boot is faster.
+   "Boot to Game Mode" and "Steam at Startup" in the app menu switch them back
+   (/usr/libexec/hammerdeck/boot-mode).
+
 Each step is done once per user. A tile the user removes from Steam is not added back.
 """
 import json
+import subprocess
 import os
 import sys
 import time
@@ -141,9 +147,23 @@ def setup_shortcuts(state):
     return all(done.get(s["name"]) for s in SHORTCUTS)
 
 
+# ---------- 3. Boot mode ----------
+
+def setup_boot_mode(state):
+    if state.get("boot_mode_v1"):
+        return
+    ok = subprocess.run(["/usr/libexec/hammerdeck/boot-mode", "desktop"]).returncode == 0
+    subprocess.run(["/usr/libexec/hammerdeck/boot-mode", "steam", "off"])
+    if ok:
+        state["boot_mode_v1"] = True
+        log("Boot mode: desktop, Steam doesn't start with it (change in the app menu)")
+
+
 def main():
     state = load_state()
     state.pop("_retry_next_login", None)
+    setup_boot_mode(state)
+    save_state(state)
     deadline = time.time() + 45 * 60  # first boot: wait for app downloads and Steam
     while True:
         folders_done = setup_folders(state)

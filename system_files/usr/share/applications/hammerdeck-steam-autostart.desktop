@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Steam at Startup (on/off)
+Comment=Switch whether Steam starts in the background with the desktop
+Exec=/usr/libexec/hammerdeck/boot-mode steam toggle
+Icon=steam
+Terminal=false
+Type=Application
+Categories=System;Settings;
+Keywords=boot;startup;autostart;steam;
+StartupNotify=false

@@ -15,12 +15,38 @@ dnf5 install -y \
     p7zip-plugins
 
 ### 3. Services
-# Installs the Flatpak apps from /usr/share/hammerdeck/flatpaks.list on boot
-# (Flatpaks live in /var, so they can't be baked in at build time).
-systemctl enable hammerdeck-flatpaks.service
+# Installs the Flatpak apps from /usr/share/hammerdeck/flatpaks.list two minutes
+# after boot (Flatpaks live in /var, so they can't be baked in at build time).
+systemctl enable hammerdeck-flatpaks.timer
 # Per-user setup at login: Retro Mode ROM/BIOS folders, and the "Retro Mode",
 # "RetroDECK" and "Install Windows Game" tiles in Steam (with artwork)
 systemctl --global enable hammerdeck-user-setup.service
+
+### 3a. Faster boot (each one measured on the laptop with systemd-analyze)
+# systemd-nsresourced (user-namespace manager for unprivileged systemd containers;
+# podman, distrobox and Flatpak don't use it) spends ~6 s loading BPF programs at
+# every boot, and every service with its own user account (DNS first) waits for it
+# to answer a user lookup. Turn it off; "sudo systemctl enable --now
+# systemd-nsresourced.socket" brings it back.
+systemctl disable systemd-nsresourced.socket
+# Greenboot's health check waits for the network (3-4 s) only for its DNS check,
+# which Bazzite turns off in /etc/greenboot/greenboot.conf. Drop the wait while that
+# check is off.
+if grep -q '^DISABLED_HEALTHCHECKS=.*01_repository_dns_check.sh' /etc/greenboot/greenboot.conf 2>/dev/null; then
+    rm -f /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-network-online.conf
+fi
+# Bazzite's IWD migration runs every boot and reloads systemd (~1.2 s, holding up
+# Wi-Fi). Run it once per version of the script instead.
+if [[ -f /usr/libexec/bazzite-iwd-migration ]]; then
+    h="$(sha256sum /usr/libexec/bazzite-iwd-migration | cut -c1-12)"
+    mkdir -p /usr/lib/systemd/system/bazzite-iwd-migration.service.d
+    printf '%s\n' '[Unit]' \
+        "ConditionPathExists=!/var/lib/hammerdeck/iwd-migration-$h.done" \
+        '[Service]' \
+        'ExecStartPost=/usr/bin/mkdir -p /var/lib/hammerdeck' \
+        "ExecStartPost=/usr/bin/touch /var/lib/hammerdeck/iwd-migration-$h.done" \
+        > /usr/lib/systemd/system/bazzite-iwd-migration.service.d/50-hammerdeck-once.conf
+fi
 
 ### 3b. Double-clicking a Windows .exe/.msi opens the HammerDeck Windows Game Installer
 # (/etc/xdg/mimeapps.list already exists in Bazzite with one entry; add ours to it)

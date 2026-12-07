@@ -1,5 +1,5 @@
-"""Helpers for the HammerDeck icon tiles (build_files/icons/*.png, 256x256):
-the metal frame with a gear and emblem in the middle and a nameplate at the bottom."""
+"""Paths shared by the branding scripts (icon tiles are build_files/icons/*.png, made by
+make_icons.py), and relabel() for the older nameplate-style tiles."""
 import os
 import sys
 

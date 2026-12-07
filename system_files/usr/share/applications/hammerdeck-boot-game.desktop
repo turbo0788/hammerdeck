@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Boot to Game Mode
+Comment=Start HammerDeck in Steam Game Mode from the next boot
+Exec=/usr/libexec/hammerdeck/boot-mode game
+Icon=steam
+Terminal=false
+Type=Application
+Categories=System;Settings;
+Keywords=boot;startup;gamemode;session;steam;desktop;
+StartupNotify=false

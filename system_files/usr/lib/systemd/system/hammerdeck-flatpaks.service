@@ -4,11 +4,9 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-# simple (not oneshot) so boot and Gamemode don't wait for the downloads
+# Started by hammerdeck-flatpaks.timer a couple of minutes after boot, so boot
+# never waits for the network or the downloads.
 Type=simple
 ExecStart=/usr/libexec/hammerdeck/install-flatpaks.sh
 Restart=on-failure
 RestartSec=5min
-
-[Install]
-WantedBy=multi-user.target

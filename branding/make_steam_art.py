@@ -11,13 +11,11 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tiles import ICONS, ROOT, hdart, relabel  # noqa: E402
+from tiles import ICONS, ROOT, hdart  # noqa: E402
 
 B = os.path.join(ROOT, "build_files", "branding")
 OUT = os.path.join(B, "steam")
 WALLPAPER = os.path.join(B, "wallpaper.png")
-
-relabel(os.path.join(ICONS, "input.png"), "INSTALL", os.path.join(ICONS, "install.png"))
 
 TILES = [
     ("retro-mode", "Retro Mode", "emulation.png"),

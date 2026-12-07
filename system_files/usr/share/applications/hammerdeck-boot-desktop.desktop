@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Boot to Desktop
+Comment=Start HammerDeck on the KDE desktop from the next boot
+Exec=/usr/libexec/hammerdeck/boot-mode desktop
+Icon=hammerdeck-logo
+Terminal=false
+Type=Application
+Categories=System;Settings;
+Keywords=boot;startup;gamemode;session;steam;desktop;
+StartupNotify=false

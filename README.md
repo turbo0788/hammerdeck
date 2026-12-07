@@ -2,7 +2,7 @@
 
 A console-style gaming OS built on [Bazzite](https://bazzite.gg):
 
-- **SteamOS-style Gamemode** at boot (from Bazzite)
+- **Starts on the KDE desktop**, with SteamOS-style Gamemode (from Bazzite) one click away: "Boot to Game Mode" in the app menu
 - **Batocera-style retro emulation** via RetroDECK (ES-DE frontend + emulators)
 - **One-click Windows game installs**: double-click a game's setup `.exe` and it ends up in Steam, with artwork. Heroic, Faugus and Lutris are there too
 
@@ -19,8 +19,9 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 | `Containerfile` | Picks the Bazzite base image and runs the build script |
 | `build_files/build.sh` | Copies in HammerDeck's files, adds packages, enables services |
 | `system_files/usr/share/hammerdeck/flatpaks.list` | **Apps to install.** Edit this to add/remove apps |
-| `system_files/usr/libexec/hammerdeck/install-flatpaks.sh` | Installs the apps in the list on boot (only re-runs when the list changes) |
-| `system_files/usr/lib/systemd/system/hammerdeck-flatpaks.service` | Runs the installer in the background at boot |
+| `system_files/usr/libexec/hammerdeck/install-flatpaks.sh` | Installs the apps in the list after boot (only re-runs when the list changes) |
+| `system_files/usr/lib/systemd/system/hammerdeck-flatpaks.service`, `.timer` | Runs the installer in the background two minutes after boot, so boot never waits for the network |
+| `system_files/usr/libexec/hammerdeck/boot-mode` | Boot to Game Mode or the desktop, Steam at startup on/off (see [Boot mode and speed](#boot-mode-and-speed)) |
 | `system_files/usr/share/wayland-sessions/hammerdeck-retro.desktop` | The **HammerDeck Retro Mode** session |
 | `system_files/usr/share/gamescope-session-plus/sessions.d/hammerdeck-retro` | Runs Retro Mode through Bazzite's Gamemode session runner, and returns to Gamemode when ES-DE quits |
 | `system_files/usr/libexec/hammerdeck/retro-session.sh` | Starts RetroDECK inside the Retro Mode session |
@@ -76,8 +77,8 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 | Name "HammerDeck" | About screen, `fastfetch`, boot menu |
 | HD shield logo | About screen, start-menu button, KDE loading screen, app icon (`hammerdeck-logo`) |
 | Wallpaper | Desktop, lock screen, login screen |
-| Boot screen (the anvil builds itself, "SYSTEM INITIALIZING...") | Full screen while the machine starts |
-| Shutdown screen (the same, backwards, "SHUTTING DOWN...", fade to black) | Full screen while shutting down or restarting |
+| Boot screen (4K: neon anvil on dark stone, the neon flickers on, embers rise, "SYSTEM INITIALIZING..." and a progress bar) | Full screen while the machine starts |
+| Shutdown screen (the same scene, "SHUTTING DOWN...", the neon flickers out, fade to black) | Full screen while shutting down or restarting |
 | Startup video (9 s, the hammer strikes the anvil, "BOOTING SYSTEM" bar) | Steam Gamemode startup |
 | Sleep video (1 s) | Steam Gamemode suspend |
 | Welcome banner | Every new terminal |
@@ -87,14 +88,14 @@ HammerDeck's look is red and black with chrome lettering. The main logo is the *
 | File | What it is |
 |---|---|
 | `asset-sheet.jpg` | Gemini asset sheet (HD shield + HAMMERDECK OS lettering) |
-| `boot-splash.mp4` | Gemini animation of the anvil building itself, used for the boot and shutdown screens |
+| `boot-splash.mp4` | Gemini animation of the anvil building itself. Was the boot screen until the 4K redraw; kept for reference |
 | `startup-video.mp4` | Gemini hammer-strikes-the-anvil animation, used for the Steam Gaming Mode startup video |
 | `wallpaper.png` | Finished wallpaper artwork: the Gemini HAMMERDECK wallpaper with the Steam Deck parts removed and the Adobe Firefly handheld's controls (Y/X/B/A, stick, grip light, D-pad) put in. Assembled once by hand. |
 | `emblem-sheet.png` | The Adobe Firefly sheet those controls came from |
 
-`python3 branding/prepare_assets.py` cuts out the logo and lettering, scales the wallpaper to 4K, and writes the finished files to `build_files/branding/`. `python3 branding/make_bootsplash.py` turns `boot-splash.mp4` into the boot and shutdown screen frames (`build_files/branding/plymouth/`, `plymouth-off/`) and `startup-video.mp4` into the Steam startup video (`build_files/branding/startup.webm`); the boot screen theme itself is in `build_files/plymouth/`. Commit and push, and the next build uses them.
+`python3 branding/prepare_assets.py` cuts out the logo and lettering, scales the wallpaper to 4K, and writes the finished files to `build_files/branding/`. `python3 branding/make_bootscreen.py` draws the boot and shutdown screen at 4K as a few layers (background, anvil, neon, glow, title, subtitles, progress bar, ember) into `build_files/branding/plymouth/` and writes their positions into `build_files/plymouth/hammerdeck.script`, which animates them. It needs the Orbitron and Roboto fonts from github.com/google/fonts (`HD_ORBITRON`, `HD_ROBOTO`). The whole screen is about 1.5 MB, so it fits in the boot image without slowing the start-up (the old video frames were 85 MB). `python3 branding/make_bootsplash.py` turns `startup-video.mp4` into the Steam startup video (`build_files/branding/startup.webm`) and draws the disk-password box. Commit and push, and the next build uses them.
 
-**App icons** (the metal-and-red tiles in `build_files/icons/`, used by the HammerDeck icon theme): `build_files/icons/map.txt` says which apps each tile stands in for. The tiles are finished images, except the ones made from other tiles: `python3 branding/make_app_icons.py` draws Claude, Claude-ubuntu (the distrobox launcher) and Godmode, and `python3 branding/make_steam_art.py` draws "Install" and the Steam tile art. After changing a tile, run `python3 branding/fill_icon_holes.py` (keeps the inside of every tile solid, so icons don't look washed out on light backgrounds), then those two. A few launchers point at a picture file instead of an icon name, which the theme can't override; `apply-theme.sh` points them at their HammerDeck icon at each desktop login, but only while they still use their original picture.
+**App icons** (the tiles in `build_files/icons/`, used by the HammerDeck icon theme): a metal frame, a panel in each tile's own colour and one big neon symbol, so they can be told apart at taskbar size. `python3 branding/make_icons.py` draws them all; `build_files/icons/map.txt` says which icon names each one stands in for. Branded apps (Steam, Discord, Heroic, Lutris, Firefox, RetroDECK, ...) are left out on purpose and keep their own logos, which are what people recognise. After changing a tile, run `python3 branding/make_steam_art.py` (the Retro Mode and Install Windows Game artwork in Steam uses two of them). A few launchers point at a picture file instead of an icon name, which the theme can't override; `apply-theme.sh` points them at their HammerDeck icon at each desktop login, but only while they still use their original picture.
 
 **To swap in new artwork:** replace a file in `branding/source/` and re-run the script, adjusting the crop boxes in it if the layout changed. You can also drop a finished file straight into `build_files/branding/` with the same name.
 
@@ -155,7 +156,7 @@ To turn the Steam videos off on a machine: `ujust configure-override-videos disa
 Retro Mode turns the machine into a Batocera-style retro console: ES-DE (from RetroDECK) runs full screen with no Steam in the way.
 
 - **Getting in:** pick the **Retro Mode** tile in your Steam library (or "Retro Mode" in the desktop app menu).
-- **Getting out:** quit ES-DE (Start → Quit). You're back in Gamemode. Rebooting also always comes back to Gamemode.
+- **Getting out:** quit ES-DE (Start → Quit). You're back in Gamemode. Rebooting goes back to your usual start-up (desktop or Gamemode).
 - **Just want to play retro games inside Gamemode?** The **RetroDECK** tile in Steam runs ES-DE as a normal game, with the Steam overlay.
 
 **ROMs and BIOS:** each user gets `~/retrodeck/roms/<system>` (one folder per system ES-DE knows: `snes`, `gba`, `psx`, ...) and `~/retrodeck/bios` on first login, so games can be copied in before RetroDECK is ever opened. When RetroDECK's first-time setup asks where to store data, choose **Internal Storage**: it keeps these folders and everything in them. To use an SD card instead, choose SD Card and move the files over.
@@ -194,9 +195,33 @@ The game also appears in the desktop app menu (`~/.local/share/applications/hamm
 
 How it works: games run with `umu-run` (the launcher Heroic and Faugus use for Proton outside Steam) and are added with Steam's own add-non-Steam-game command (`steamos-add-to-steam`). The game's `.exe` is found from the Start-menu and desktop shortcuts the installer creates, ignoring uninstallers and redistributables. If there are none, HammerDeck checks every new `.exe`. Double-clicking `.exe`/`.msi` files is set up in `/etc/xdg/mimeapps.list` (section 3b of `build.sh`). Protontricks and Faugus are still under right-click → Open With.
 
+## Boot mode and speed
+
+HammerDeck starts on the KDE desktop, and Steam doesn't start with it, which gets you to a usable screen sooner. To change either, open the app menu:
+
+| Menu entry | What it does |
+|---|---|
+| **Boot to Game Mode** | Starts in Steam Gamemode from the next boot (Bazzite's `ujust set-default-game-mode`) |
+| **Boot to Desktop** | Starts on the desktop from the next boot |
+| **Steam at Startup (on/off)** | Steam starts in the background with the desktop, or not |
+
+The same from a terminal: `/usr/libexec/hammerdeck/boot-mode game|desktop|steam on|steam off|status`. Machines that were already on Gamemode switch to the desktop once, at the first login after the update (`user-setup`); after that, your choice stays.
+
+Boot speed fixes (section 3a of `build.sh`, each measured with `systemd-analyze`):
+
+| Fix | Saves |
+|---|---|
+| `systemd-nsresourced` off. It took ~6 s loading BPF programs at every boot, and DNS (and everything after it) waited for it. Only unprivileged systemd containers use it; podman, distrobox and Flatpak don't. `sudo systemctl enable --now systemd-nsresourced.socket` turns it back on | ~6 s |
+| Greenboot's health check no longer waits for the network (its DNS check is off in Bazzite anyway) | ~3 s |
+| Bazzite's IWD migration runs once instead of every boot | ~1 s |
+| Bundled-app installer runs two minutes after boot instead of during it | no network wait |
+| Boot screen is 1.5 MB instead of 85 MB of frames, so the boot loader reads a smaller boot image | ~2 s |
+
+Not fixable in software: the Dell firmware's own ~8 s. In the BIOS setup (F2 at power-on), setting **Fastboot** to **Minimal** usually saves a few seconds.
+
 ## Day-to-day changes
 
-- **Add or remove an app:** edit `flatpaks.list` and push. Machines install new apps on their next boot after updating.
+- **Add or remove an app:** edit `flatpaks.list` and push. Machines install new apps two minutes after their next boot after updating.
 - **Add a system package:** add it to the `dnf5 install` line in `build.sh`.
 - **Updates:** machines update automatically like Bazzite does, and the image rebuilds daily.
 

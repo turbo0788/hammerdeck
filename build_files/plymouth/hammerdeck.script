@@ -1,90 +1,226 @@
-# HammerDeck boot screen: plays frame-0..frame-119 (12 fps) once, then keeps
-# looping the last second (frames 112..119, back and forth) until boot is done.
+# HammerDeck boot and shutdown screen.
+#
+# Drawn for 3840x2160 as separate layers (branding/make_bootscreen.py makes them):
+# stone background, anvil, its neon lines and their glow, the title, a subtitle,
+# a progress bar and rising embers. This script fades, flickers and moves them, so
+# the whole screen is a few MB instead of a video's worth of frames. Every picture
+# is scaled once to fit the screen (and again if the screen size changes).
+#
+# Boot: fade in, the neon lights up with a flicker, then glows gently; the bar
+# follows the real boot progress. Shutdown/restart: the same scene with
+# "SHUTTING DOWN", then the neon flickers out and everything fades to black.
 # Also shows the disk-unlock password box and boot messages when needed.
 
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
 
-NFRAMES = 120;
-LOOP_FIRST = 112;
-PREFIX = "frame-";
+# BEGIN LAYOUT (written by branding/make_bootscreen.py; 3840x2160 design pixels)
+L_anvil_x = 1204; L_anvil_y = 479;
+L_neon_x = 1200; L_neon_y = 475;
+L_glow_x = 999; L_glow_y = 260;
+L_title_x = 733; L_title_y = 1261;
+L_sub_boot_x = 1469; L_sub_boot_y = 1561;
+L_sub_off_x = 1570; L_sub_off_y = 1561;
+L_bar_x = 1400; L_bar_y = 1700;
+L_bar_w = 1000;
+# END LAYOUT
 
-# Shutting down or restarting: play the shutdown animation instead (the boot
-# video backwards, then fade to black) and hold the last frame. Those frames sit
-# outside this theme folder so they don't bloat the boot image.
 mode = Plymouth.GetMode();
 OFF = 0;
-if (mode == "shutdown" || mode == "reboot") {
-    OFF = 1;
-    NFRAMES = 108;
-    PREFIX = "../../../hammerdeck/plymouth-off/off-";
+if (mode == "shutdown" || mode == "reboot") OFF = 1;
+
+# ---- pictures (full size), sprites, and scaling to the screen ----
+src.bg = Image("bg.png");
+src.anvil = Image("anvil.png");
+src.neon = Image("neon.png");
+src.glow = Image("glow.png");
+src.title = Image("title.png");
+if (OFF) src.sub = Image("sub-off.png"); else src.sub = Image("sub-boot.png");
+if (OFF) { global.L_sub_x = global.L_sub_off_x; global.L_sub_y = global.L_sub_off_y; }
+else     { global.L_sub_x = global.L_sub_boot_x; global.L_sub_y = global.L_sub_boot_y; }
+src.dot = Image("dot.png");
+src.bar = Image("bar.png");
+src.spark = Image("spark.png");
+src.ember = Image("ember.png");
+
+bg = Sprite();    bg.SetZ(0);
+glow = Sprite();  glow.SetZ(1);
+anvil = Sprite(); anvil.SetZ(2);
+neon = Sprite();  neon.SetZ(3);
+title = Sprite(); title.SetZ(3);
+sub = Sprite();   sub.SetZ(4);
+for (i = 0; i < 3; i++) { dots[i] = Sprite(); dots[i].SetZ(4); }
+bar = Sprite();   bar.SetZ(4);
+spark = Sprite(); spark.SetZ(5);
+NEMB = 28;
+for (i = 0; i < NEMB; i++) { emb[i] = Sprite(); emb[i].SetZ(6); }
+
+sw = 0; sh = 0;
+
+fun scaled(img) {
+    w = Math.Int(img.GetWidth() * global.sc + 0.5);
+    h = Math.Int(img.GetHeight() * global.sc + 0.5);
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    return img.Scale(w, h);
 }
 
-# The screen size can change during boot (when the graphics driver takes over,
-# or in a VM when the window resizes), so the size and centring are worked out
-# again for every frame instead of once at the start.
+# design pixels -> screen pixels
+fun px(x) { return global.ox + Math.Int(x * global.sc + 0.5); }
+fun py(y) { return global.oy + Math.Int(y * global.sc + 0.5); }
+
+fun place(sprite, img, x, y) {
+    sprite.SetImage(scaled(img));
+    sprite.SetX(px(x));
+    sprite.SetY(py(y));
+}
+
 fun layout() {
-    global.sw = Window.GetWidth();
-    global.sh = Window.GetHeight();
-    sc = global.sw / 1920;
-    if (global.sh / 1080 > sc) sc = global.sh / 1080;
-    global.fw = Math.Int(1920 * sc + 0.5);
-    global.fh = Math.Int(1080 * sc + 0.5);
-    global.anim.SetX(Window.GetX() + Math.Int((global.sw - global.fw) / 2));
-    global.anim.SetY(Window.GetY() + Math.Int((global.sh - global.fh) / 2));
+    w = Window.GetWidth();
+    h = Window.GetHeight();
+    if (w != global.sw || h != global.sh) relayout(w, h);
 }
 
-anim = Sprite();
-anim.SetZ(0);
-layout();
+fun relayout(w, h) {
+    global.sw = w;
+    global.sh = h;
+    # fill the screen (crop the edges on screens that aren't 16:9)
+    global.sc = w / 3840;
+    if (h / 2160 > global.sc) global.sc = h / 2160;
+    global.ox = Window.GetX() + Math.Int((w - 3840 * global.sc) / 2);
+    global.oy = Window.GetY() + Math.Int((h - 2160 * global.sc) / 2);
 
-pos = 0;
-step = 1;
-tick = 0;
-
-# Only the first EARLY frames are inside the boot image (initramfs), which keeps
-# it small so the laptop gets to this screen sooner. The rest are on the real
-# system; Plymouth can load them once the system disk is mounted. Until then a
-# missing frame just keeps the current picture on screen.
-EARLY = 36;
-fun frame_file(n) {
-    if (global.OFF) return global.PREFIX + n + ".png";
-    if (n < global.EARLY) return "frame-" + n + ".png";
-    return "../../../hammerdeck/plymouth-boot/frame-" + n + ".png";
-}
-
-fun show_frame(n) {
-    layout();
-    img = Image(frame_file(n));
-    if (!img) return 0;
-    global.anim.SetImage(img.Scale(global.fw, global.fh));
+    global.bg.SetImage(global.src.bg.Scale(Math.Int(3840 * global.sc + 0.5), Math.Int(2160 * global.sc + 0.5)));
+    global.bg.SetX(global.ox);
+    global.bg.SetY(global.oy);
+    place(global.glow, global.src.glow, global.L_glow_x, global.L_glow_y);
+    place(global.anvil, global.src.anvil, global.L_anvil_x, global.L_anvil_y);
+    place(global.neon, global.src.neon, global.L_neon_x, global.L_neon_y);
+    place(global.title, global.src.title, global.L_title_x, global.L_title_y);
+    place(global.sub, global.src.sub, global.L_sub_x, global.L_sub_y);
+    global.dot_img = scaled(global.src.dot);
+    for (i = 0; i < 3; i++) {
+        global.dots[i].SetImage(global.dot_img);
+        global.dots[i].SetX(px(global.L_sub_x + global.src.sub.GetWidth() + 10 + i * 34));
+        global.dots[i].SetY(py(global.L_sub_y + global.src.sub.GetHeight() - global.src.dot.GetHeight()));
+    }
+    place(global.bar, global.src.bar, global.L_bar_x, global.L_bar_y);
+    global.spark.SetImage(scaled(global.src.spark));
+    global.ember_img = scaled(global.src.ember);
+    for (i = 0; i < global.NEMB; i++) global.emb[i].SetImage(global.ember_img);
     if (global.box_img) {
-        global.box_x = Window.GetX() + Math.Int((global.sw - global.box_img.GetWidth()) / 2);
-        global.box_y = Window.GetY() + Math.Int(global.sh * 0.80);
+        global.box_x = Window.GetX() + Math.Int((w - global.box_img.GetWidth()) / 2);
+        global.box_y = Window.GetY() + Math.Int(h * 0.80);
         global.box.SetPosition(global.box_x, global.box_y, 10);
     }
-    return 1;
 }
-show_frame(0);
+
+# ---- embers: rise from the bottom, drift, fade out ----
+fun new_ember(i, anywhere) {
+    global.ex[i] = Math.Random() * 3840;
+    if (anywhere) global.ey[i] = 1200 + Math.Random() * 960;
+    else global.ey[i] = 2160 + Math.Random() * 200;
+    global.ev[i] = 3 + Math.Random() * 6;       # design pixels per tick
+    global.ep[i] = Math.Random() * 6.28;
+    global.eb[i] = 0.4 + Math.Random() * 0.6;
+}
+for (i = 0; i < NEMB; i++) new_ember(i, 1);
+
+# neon "ignition" flicker: opacity steps, 3 ticks (~60 ms) each
+flick[0] = 0;  flick[1] = 0.8; flick[2] = 0;   flick[3] = 0;  flick[4] = 1;
+flick[5] = 0.2; flick[6] = 0.9; flick[7] = 0.4; flick[8] = 1; flick[9] = 1;
+NFLICK = 10;
+
+fun flicker(t) {        # t in ticks since the flicker started
+    if (t < 0) return 0;
+    k = Math.Int(t / 3);
+    if (k >= global.NFLICK) return 1;
+    return global.flick[k];
+}
+
+fun cycle(t, len, n) {  # which of n steps (each len ticks long) t is in, repeating
+    k = Math.Int(t / len);
+    return k - Math.Int(k / n) * n;
+}
+
+fun ramp(t, a, b) {     # 0 before a, 1 after b, linear between (ticks)
+    if (t <= a) return 0;
+    if (t >= b) return 1;
+    return (t - a) / (b - a);
+}
+
+progress = 0;
+shown_progress = 0;
+fun progress_callback(duration, p) { global.progress = p; }
+Plymouth.SetBootProgressFunction(progress_callback);
+
+tick = 0;
+password_up = 0;
 
 fun refresh_callback() {
-    global.tick = global.tick + 1;
-    if (global.tick < 4) return;           # ~50 Hz refresh -> about 12 fps
-    global.tick = 0;
-    if (global.OFF && global.pos >= global.NFRAMES - 1) return;   # shutdown: hold the last frame
-    next = global.pos + global.step;
-    nstep = global.step;
-    if (next >= global.NFRAMES) {
-        next = global.NFRAMES - 2;
-        nstep = -1;
+    layout();
+    t = global.tick;
+    global.tick = t + 1;
+
+    if (global.OFF) {
+        # shutdown: lit at once, flicker out after ~1.6 s, black by ~3.2 s
+        on = ramp(t, 0, 15);
+        out = 1 - ramp(t, 110, 160);
+        nf = 1;
+        if (t >= 80) nf = 1 - flicker(t - 80);
+        if (t >= 110) nf = 0;
+        lit = nf * on;
+        global.bg.SetOpacity(on * out);
+        global.anvil.SetOpacity(on * out);
+        global.neon.SetOpacity(lit);
+        global.glow.SetOpacity(lit * 0.8);
+        global.title.SetOpacity(lit);
+        global.sub.SetOpacity(on * out);
+        for (i = 0; i < 3; i++) {
+            if (cycle(t, 20, 4) > i) global.dots[i].SetOpacity(on * out);
+            else global.dots[i].SetOpacity(0);
+        }
+        global.bar.SetOpacity(0);
+        global.spark.SetOpacity(0);
+        fade = on * out;
+    } else {
+        fade = ramp(t, 0, 40);
+        global.bg.SetOpacity(fade);
+        global.anvil.SetOpacity(ramp(t, 15, 65));
+        breathe = 0.78 + 0.22 * Math.Sin(t / 30);
+        n = flicker(t - 60);
+        global.neon.SetOpacity(n);
+        global.glow.SetOpacity(n * breathe * 0.9);
+        global.title.SetOpacity(flicker(t - 95) * (0.9 + 0.1 * Math.Sin(t / 30)));
+        s = ramp(t, 120, 150);
+        if (global.password_up) s = 0;
+        global.sub.SetOpacity(s);
+        for (i = 0; i < 3; i++) {
+            if (cycle(t, 20, 4) > i) global.dots[i].SetOpacity(s);
+            else global.dots[i].SetOpacity(0);
+        }
+        global.bar.SetOpacity(s);
+        # spark on the bar: follows the real boot progress (smoothed)
+        global.shown_progress = global.shown_progress + (global.progress - global.shown_progress) * 0.05;
+        sx = global.L_bar_x + 20 + global.L_bar_w * global.shown_progress - global.src.spark.GetWidth() / 2;
+        sy = global.L_bar_y + global.src.bar.GetHeight() / 2 - global.src.spark.GetHeight() / 2;
+        global.spark.SetX(px(sx));
+        global.spark.SetY(py(sy));
+        global.spark.SetOpacity(s * (0.8 + 0.2 * Math.Sin(t / 4)));
     }
-    if (nstep < 0 && next <= global.LOOP_FIRST) {
-        next = global.LOOP_FIRST;
-        nstep = 1;
-    }
-    if (show_frame(next)) {                # not loadable yet: try the same frame next time
-        global.pos = next;
-        global.step = nstep;
+
+    # embers (every other tick is plenty)
+    if (cycle(t, 1, 2) == 0) {
+        for (i = 0; i < global.NEMB; i++) {
+            global.ey[i] = global.ey[i] - global.ev[i] * 2;
+            if (global.ey[i] < 700) new_ember(i, 0);
+            x = global.ex[i] + 40 * Math.Sin(global.ep[i] + t / 25);
+            global.emb[i].SetX(px(x));
+            global.emb[i].SetY(py(global.ey[i]));
+            life = (global.ey[i] - 700) / 1460;
+            if (life > 1) life = 1;
+            global.emb[i].SetOpacity(fade * life * global.eb[i]);
+        }
     }
 }
 Plymouth.SetRefreshFunction(refresh_callback);
@@ -95,14 +231,15 @@ box_img = Image("prompt.png");
 box = Sprite(box_img);
 box.SetZ(10);
 box.SetOpacity(0);
+bullet_img = Image("bullet.png");
+bullet_sprites[0] = Sprite();
+layout();
 box_x = Window.GetX() + Math.Int((sw - box_img.GetWidth()) / 2);
 box_y = Window.GetY() + Math.Int(sh * 0.80);
 box.SetPosition(box_x, box_y, 10);
-bullet_img = Image("bullet.png");
-bullets_shown = 0;
-bullet_sprites[0] = Sprite();
 
 fun display_password_callback(prompt, bullets) {
+    global.password_up = 1;
     global.box.SetOpacity(1);
     n = bullets;
     if (n > 24) n = 24;
@@ -116,6 +253,7 @@ fun display_password_callback(prompt, bullets) {
 Plymouth.SetDisplayPasswordFunction(display_password_callback);
 
 fun display_normal_callback() {
+    global.password_up = 0;
     global.box.SetOpacity(0);
     for (i = 0; i < 24; i++) {
         if (global.bullet_sprites[i]) global.bullet_sprites[i].SetOpacity(0);

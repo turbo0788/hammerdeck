@@ -1,24 +1,19 @@
 # HammerDeck icon theme: source image -> icon names it stands in for.
 # Apps not listed keep their normal Breeze Dark icon.
-steam      steam com.valvesoftware.Steam
+# Branded apps (Steam, Discord, Heroic, Lutris, Firefox, RetroDECK, ...) keep their own
+# icons on purpose: their real logo is what people recognise. Tiles: branding/make_icons.py
 settings   systemsettings preferences-system org.kde.systemsettings
 files      system-file-manager org.kde.dolphin
 terminal   utilities-terminal org.kde.konsole
 monitor    utilities-system-monitor org.kde.plasma-systemmonitor io.missioncenter.MissionCenter
-browser    internet-web-browser firefox org.mozilla.firefox
-lutris     net.lutris.Lutris lutris
-bazaar     io.github.kolunmi.Bazaar
+browser    internet-web-browser
 portal     io.github.ublue_os.yafti_gtk
-waydroid   waydroid id.waydro.Container
 input      input-gaming preferences-desktop-gaming
 power      system-shutdown
 restart    system-reboot
 sleep      system-suspend
-emulation  net.retrodeck.retrodeck hammerdeck-retro-mode
-heroic     com.heroicgameslauncher.hgl heroic
-flatseal   com.github.tchx84.Flatseal
+emulation  hammerdeck-retro-mode
 discover   plasmadiscover org.kde.discover
-chat       com.discordapp.Discord discord dev.vencord.Vesktop
 anvil      steamdeck-gaming-return hammerdeck
 install    hammerdeck-windows-installer
 claude     claude-desktop com.anthropic.Claude

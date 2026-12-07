@@ -1,0 +1,8 @@
+[Unit]
+Description=HammerDeck: install bundled Flatpak apps a couple of minutes after boot
+
+[Timer]
+OnBootSec=2min
+
+[Install]
+WantedBy=timers.target

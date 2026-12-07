@@ -279,23 +279,15 @@ $KC set /etc/xdg/breezerc Common ShadowStrength 230
 # Fallback: if the animated theme can't be used, Bazzite's spinner theme shows our logo.
 install -Dm644 "$B/watermark.png" /usr/share/plymouth/themes/spinner/watermark.png
 
-# Animated HammerDeck boot screen (Plymouth "script" theme playing the boot video frames).
+# Animated HammerDeck boot screen: a Plymouth "script" theme that animates a few
+# 4K layers (branding/make_bootscreen.py). They're small (~1.5 MB), so they all go
+# in the theme folder, which is copied into the boot image.
 T=/usr/share/plymouth/themes/hammerdeck
 install -d "$T"
 install -m644 /ctx/plymouth/hammerdeck.plymouth /ctx/plymouth/hammerdeck.script "$T/"
-# Frames 0-35 (the first 3 s) go in the theme folder, which is copied into the boot
-# image; the rest go on the real system (see hammerdeck.script, EARLY) so the boot
-# image stays small and loads faster.
-install -d /usr/share/hammerdeck/plymouth-boot
-install -m644 "$B"/plymouth/prompt.png "$B"/plymouth/bullet.png "$T/"
-for f in "$B"/plymouth/frame-*.png; do
-    n="${f##*/frame-}"; n="${n%.png}"
-    if (( n < 36 )); then install -m644 "$f" "$T/"; else install -m644 "$f" /usr/share/hammerdeck/plymouth-boot/; fi
-done
-install -d /usr/share/hammerdeck/plymouth-off
-install -m644 "$B"/plymouth-off/*.png /usr/share/hammerdeck/plymouth-off/
+install -m644 "$B"/plymouth/*.png "$T/"
 dnf5 install -y plymouth-plugin-script || true
-if ls /usr/lib64/plymouth/script.so >/dev/null 2>&1 && [[ -f "$T/frame-0.png" ]]; then
+if ls /usr/lib64/plymouth/script.so >/dev/null 2>&1 && [[ -f "$T/anvil.png" ]]; then
     plymouth-set-default-theme hammerdeck
     echo "Boot screen theme: $(plymouth-set-default-theme)"
 else
