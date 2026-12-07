@@ -216,6 +216,8 @@ Boot speed fixes (section 3a of `build.sh`, each measured with `systemd-analyze`
 | Bazzite's IWD migration runs once instead of every boot | ~1 s |
 | Bundled-app installer runs two minutes after boot instead of during it | no network wait |
 | Boot screen is 1.5 MB instead of 85 MB of frames, so the boot loader reads a smaller boot image | ~2 s |
+| AMD "seamless boot" (`amdgpu.seamless=1`, AMD/Intel image only, `/usr/lib/bootc/kargs.d/`): the boot screen stays up while the graphics driver takes over, instead of going black for ~2 s | no black gap |
+| GRUB menu hidden with `menu_auto_hide=2` (`boot-menu.sh`): value 1 still showed it for 1 s, because two HammerDeck versions count as "dual boot" | ~1 s, no menu flash |
 
 Not fixable in software: the Dell firmware's own ~8 s. In the BIOS setup (F2 at power-on), setting **Fastboot** to **Minimal** usually saves a few seconds.
 

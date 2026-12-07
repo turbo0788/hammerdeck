@@ -48,6 +48,15 @@ if [[ -f /usr/libexec/bazzite-iwd-migration ]]; then
         > /usr/lib/systemd/system/bazzite-iwd-migration.service.d/50-hammerdeck-once.conf
 fi
 
+# AMD graphics: "seamless boot" keeps the boot screen up while the amdgpu driver
+# takes over the display, instead of a ~2 s black gap (auto only turns it on for
+# newer chips; tested on the laptop's Ryzen 5500U / Lucienne). AMD/Intel image only.
+# To turn it off on a machine: sudo rpm-ostree kargs --append=amdgpu.seamless=0
+if [[ "${BASE_IMAGE:-}" != *nvidia* ]]; then
+    mkdir -p /usr/lib/bootc/kargs.d
+    printf '%s\n' 'kargs = ["amdgpu.seamless=1"]' > /usr/lib/bootc/kargs.d/10-hammerdeck-amdgpu.toml
+fi
+
 ### 3b. Double-clicking a Windows .exe/.msi opens the HammerDeck Windows Game Installer
 # (/etc/xdg/mimeapps.list already exists in Bazzite with one entry; add ours to it)
 MA=/etc/xdg/mimeapps.list
