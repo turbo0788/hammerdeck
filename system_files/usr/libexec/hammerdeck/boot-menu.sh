@@ -7,5 +7,23 @@
 # doesn't run Fedora's own desktop timer that normally does this) and makes
 # sure auto-hide is on. Same as Bazzite's "ujust configure-grub hide".
 # To always show the menu again:  sudo grub2-editenv - unset menu_auto_hide
+set -u
 command -v grub2-editenv >/dev/null 2>&1 || exit 0
-grub2-editenv - set menu_auto_hide=1 boot_success=1 || exit 0
+ENV=/boot/grub2/grubenv
+
+# Already set? Then there's nothing to write.
+if grub2-editenv "$ENV" list 2>/dev/null | grep -qx 'menu_auto_hide=1' &&
+   grub2-editenv "$ENV" list 2>/dev/null | grep -qx 'boot_success=1'; then
+    exit 0
+fi
+
+# /boot is mounted read-only on this system: open it for the moment it takes to
+# write the setting, then close it again (greenboot does the same).
+remounted=0
+if findmnt -no OPTIONS /boot 2>/dev/null | grep -qw ro; then
+    mount -o remount,rw /boot && remounted=1
+fi
+trap '[[ $remounted == 1 ]] && mount -o remount,ro /boot' EXIT
+
+grub2-editenv "$ENV" set menu_auto_hide=1 boot_success=1 || echo "could not write $ENV"
+grub2-editenv "$ENV" list
