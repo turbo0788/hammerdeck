@@ -19,7 +19,8 @@ Outputs (build_files/branding/):
   hammerdeck-logo.svg ............. same, wrapped as SVG (square)
   hammerdeck-logo-white.svg ....... white silhouette version
   watermark.png ................... boot splash: shield + HAMMERDECK OS
-  wallpaper.png ................... 3840x2160 desktop / login / lock screen (from source/wallpaper.png)
+  wallpaper-classic.png ........... 3840x2160 "HammerDeck Classic" wallpaper (from source/wallpaper.png;
+                                    the default wallpaper.png is drawn by make_wallpaper.py)
   startup.webm .................... Steam Gamemode boot video
   suspend.webm .................... Steam sleep animation (450x450, 1 s)
 
@@ -149,7 +150,7 @@ def make_wallpaper():
     x = (W - tw) // 2
     im = im.crop((x, 0, x + tw, H)).resize((3840, 2160), Image.LANCZOS)
     im = im.filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
-    im.save(os.path.join(OUT, "wallpaper.png"), optimize=True)
+    im.save(os.path.join(OUT, "wallpaper-classic.png"), optimize=True)
 
 
 # ------------------------------------------------------------------ videos

@@ -61,6 +61,17 @@ cat > /usr/share/wallpapers/HammerDeck/metadata.json <<'EOF'
     }
 }
 EOF
+# The earlier artwork stays available in the wallpaper picker as "HammerDeck Classic"
+install -Dm644 "$B/wallpaper-classic.png" /usr/share/wallpapers/HammerDeckClassic/contents/images/3840x2160.png
+cat > /usr/share/wallpapers/HammerDeckClassic/metadata.json <<'EOF'
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "HammerDeck" }],
+        "Id": "HammerDeckClassic",
+        "Name": "HammerDeck Classic"
+    }
+}
+EOF
 rm -f /usr/share/wallpapers/convergence.jxl
 cjxl "$B/wallpaper.png" /usr/share/wallpapers/convergence.jxl -d 1 -e 7
 
