@@ -301,12 +301,26 @@ OS_RELEASE=/usr/lib/os-release
 TMP_OS_RELEASE="$(mktemp)"
 cp "$OS_RELEASE" "$TMP_OS_RELEASE"
 sed -Ei -e '/^((OSTREE_)?(IMAGE_)?VERSION|PRETTY_NAME|BUILD_ID|BOOTLOADER_NAME|IMAGE_ID)=/d' "$OS_RELEASE"
+# AMD/Intel image: leave out drivers that can never be needed this early on it,
+# so the boot image is much smaller and loads faster. The biggest is nouveau (the
+# open NVIDIA driver), which drags in ~100 MB of NVIDIA GPU firmware. They're all
+# still on the system and load normally later if some machine needs them.
+#   nouveau: NVIDIA GPUs (the NVIDIA image has its own driver)
+#   xfs, ocfs2: other filesystems (HammerDeck's disk is btrfs)
+#   cifs: Windows network shares as the system disk
+#   lpfc: Emulex fibre-channel server cards
+OMIT=()
+if [[ "${HD_IMAGE:-}" == "hammerdeck" ]]; then
+    OMIT=(--omit-drivers "nouveau xfs ocfs2 cifs lpfc")
+fi
 DRACUT_NO_XATTR=1 /usr/bin/dracut \
     --no-hostonly \
     --kver "$KVER" \
     --reproducible \
     --add fido2 \
+    "${OMIT[@]}" \
     -f "$INITRAMFS"
+echo "Boot image (initramfs) size: $(du -h "$INITRAMFS" | cut -f1)"
 cp "$TMP_OS_RELEASE" "$OS_RELEASE"
 rm -f "$TMP_OS_RELEASE"
 chmod 0600 "$INITRAMFS"
