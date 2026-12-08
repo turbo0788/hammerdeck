@@ -18,6 +18,7 @@ fi
 
 if pgrep -u "$(id -u)" -x plasmashell >/dev/null; then
     /usr/libexec/hammerdeck/es-sync || true
+    /usr/libexec/hammerdeck/es-splash --guard 20 &
     exec flatpak run net.retrodeck.retrodeck
 fi
 

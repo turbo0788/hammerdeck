@@ -353,6 +353,12 @@ def install_theme(home):
         text = None  # RetroDECK's first-time setup hasn't run yet
     themes = (text and setting(text, "string", "UserThemeDirectory")) or os.path.join(home, "ES-DE/themes")
     mirror(THEME_SRC, os.path.join(themes, THEME_NAME))
+    if text is not None and setting(text, "string", "SplashScreenProgressBarColor") == "C858E6FF":
+        # RetroDECK's purple start-up progress bar -> HammerDeck red (a colour picked
+        # in ES-DE's settings is left alone)
+        text = set_setting(text, "string", "SplashScreenProgressBarColor", "FF2A2AFF")
+        with open(ES_SETTINGS, "w") as f:
+            f.write(text)
     marker = os.path.join(STATE, "es-de-theme-chosen")
     if text is None or os.path.exists(marker):
         return

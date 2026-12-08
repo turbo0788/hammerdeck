@@ -1,0 +1,30 @@
+#!/bin/bash
+# Puts HammerDeck's start-up screen in place for ES-DE (RetroDECK).
+#
+#   es-splash             copy it once
+#   es-splash --guard N   keep it in place for N seconds (run in the background
+#                         just before starting RetroDECK)
+#
+# RetroDECK copies its own splash.svg over ES-DE's on every start, about half a
+# second before ES-DE shows it. ES-DE only reads that one file, so --guard watches
+# it and puts ours back as soon as RetroDECK has written its own.
+set -u
+SRC=/usr/share/hammerdeck/es-de/splash.svg
+DST="$HOME/.var/app/net.retrodeck.retrodeck/config/ES-DE/resources/graphics/splash.svg"
+[[ -f "$SRC" ]] || exit 0
+
+put() {
+    cmp -s "$SRC" "$DST" && return 0
+    mkdir -p "${DST%/*}" &&
+        cp "$SRC" "$DST.hammerdeck-tmp" && mv -f "$DST.hammerdeck-tmp" "$DST"
+}
+
+if [[ "${1:-}" == "--guard" ]]; then
+    end=$(( SECONDS + ${2:-20} ))
+    while (( SECONDS < end )); do
+        put
+        sleep 0.05
+    done
+else
+    put
+fi

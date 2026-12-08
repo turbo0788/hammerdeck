@@ -20,4 +20,8 @@ fi
 # nothing to click. Steam games chosen in ES-DE are played in Game Mode instead
 # (es-launch), which comes back here when the game closes.
 
+# HammerDeck's start-up screen instead of RetroDECK's (which RetroDECK copies back on
+# every start, so es-splash keeps ours in place while it starts up).
+/usr/libexec/hammerdeck/es-splash --guard 20 &
+
 exec flatpak run net.retrodeck.retrodeck

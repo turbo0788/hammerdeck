@@ -14,12 +14,15 @@ Writes into system_files/usr/share/hammerdeck/es-de/hammerdeck-es-de/:
   images/anvil.png             the neon anvil on its own (HammerDeck's system picture)
   images/logo-*.png            neon lettering for the Steam and PC Games systems
   sounds/*.wav                 short neon clicks and buzzes for moving around
+and system_files/usr/share/hammerdeck/es-de/splash.svg, ES-DE's start-up screen.
 
 The theme's XML files are written by hand and live next to the images.
 Needs numpy, Pillow and opencv-python, and the Exo 2 font the theme uses (it comes
 with ES-DE's Slate theme, or from Google Fonts). Run from anywhere:
     HD_EXO2=/path/Exo2-BoldCondensed.otf python3 branding/make_esde_theme.py
 """
+import base64
+import io
 import math
 import os
 import re
@@ -209,6 +212,30 @@ def neon_text(text, size=220, track=18):
     return trim(c)
 
 
+def splash(L):
+    """ES-DE's start-up screen: the boot screen's glowing anvil and HAMMERDECK OS on a
+    see-through background (ES-DE draws it on black, with its progress bar below), as
+    an SVG with the picture inside: ES-DE only reads resources/graphics/splash.svg."""
+    c = blank(3840, 2160)
+    for name in ("glow", "anvil", "neon", "title"):
+        over(c, load(name + ".png"), L[name + "_x"], L[name + "_y"])
+    c = resize(trim(c, 40), 900)
+    h, w = c.shape[:2]
+    buf = io.BytesIO()
+    Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).save(buf, "PNG", optimize=True)
+    b64 = base64.b64encode(buf.getvalue()).decode()
+    svg = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           f'<svg version="1.1" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
+           'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">\n'
+           '<!-- HammerDeck start-up screen for ES-DE (branding/make_esde_theme.py) -->\n'
+           f'<image width="{w}" height="{h}" xlink:href="data:image/png;base64,{b64}"/>\n'
+           '</svg>\n')
+    path = os.path.join(os.path.dirname(THEME), "splash.svg")
+    with open(path, "w") as f:
+        f.write(svg)
+    print(f"../splash.svg: {w}x{h}, {os.path.getsize(path) / 1e3:.0f} kB")
+
+
 def background():
     bg = Image.open(os.path.join(LAYERS, "bg.png")).convert("RGB")
     path = os.path.join(THEME, "images", "background.jpg")
@@ -273,6 +300,7 @@ def sounds():
 def main():
     L = layout()
     background()
+    splash(L)
 
     o = blank()
     m = np.zeros((H, W), np.float32)                # dark band behind the carousel
