@@ -6,6 +6,18 @@
 
 CLIENTCMD="/usr/libexec/hammerdeck/retro-session.sh"
 
+# Gamescope without --steam. gamescope-session-plus always adds --steam, which
+# makes Gamescope wait for the Steam client to say which window to show. With
+# ES-DE and no Steam, it never showed anything: the screen kept the desktop's
+# last picture and took the keyboard and mouse ("frozen desktop"). Same options
+# as gamescope-session-plus otherwise (it adds -R/-T itself).
+GAMESCOPECMD="gamescope \
+	--prefer-output ${OUTPUT_CONNECTOR:-*,eDP-1} \
+	--xwayland-count 1 \
+	--default-touch-mode ${TOUCH_MODE:-4} \
+	--hide-cursor-delay ${HIDE_CURSOR_DELAY_MS:-3000} \
+	--fade-out-duration ${FADE_OUT_DURATION_MS:-200}"
+
 # Quitting ES-DE (or RetroDECK not starting) goes back to Steam Gamemode,
 # so a handheld never gets stuck at a login screen.
 post_client_shutdown() {
