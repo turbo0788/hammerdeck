@@ -220,7 +220,10 @@ def write_systems(home):
                  f"        <path>%ROMPATH%/{name}</path>",
                  f"        <extension>{ext}</extension>",
                  f"        <command label=\"HammerDeck\">{LAUNCH}</command>",
-                 f"        <platform>{'pc' if name != 'hammerdeck' else 'ignore'}</platform>",
+                 # HammerDeck's menu has no platform, so it can't be scraped. Not "ignore":
+                 # ES-DE 3.5's scraper menu crashes when an "ignore" system sorts before
+                 # others (it leaves it out of its list but still counts it).
+                 f"        <platform>{'pc' if name != 'hammerdeck' else ''}</platform>",
                  f"        <theme>{theme}</theme>",
                  "    </system>"]
     ours.append("    " + end)
@@ -264,14 +267,15 @@ def allow_host_launch():
         cp.write(f, space_around_delimiters=False)
 
 
-DETAIL_FIELDS = ("desc", "rating", "releasedate", "developer", "publisher", "genre", "players")
-
-
-def write_details(home, system, ext, appids):
-    """Fill in empty details in ES-DE's gamelist.xml. appids: {file name: Steam appid}."""
-    if not appids:
+def write_details(home, system, ext, appids, fixed=None):
+    """Fill in empty details in ES-DE's gamelist.xml. appids: {file name: Steam appid},
+    or fixed: {file name: {field: value}} for entries that aren't Steam games."""
+    if fixed is not None:
+        info, appids = fixed, {n: n for n in fixed}
+    elif not appids:
         return
-    info = hdappinfo.details(sorted(set(appids.values())))
+    else:
+        info = hdappinfo.details(sorted(set(appids.values())))
     path = os.path.join(home, "ES-DE/gamelists", system, "gamelist.xml")
     try:
         root = ET.parse(path).getroot()
@@ -290,8 +294,8 @@ def write_details(home, system, ext, appids):
             ET.SubElement(g, "path").text = rel
             ET.SubElement(g, "name").text = name
             changed = True
-        for field in DETAIL_FIELDS:
-            if field in d and not (g.findtext(field) or "").strip():
+        for field in d:
+            if not (g.findtext(field) or "").strip():
                 el = g.find(field)
                 if el is None:
                     el = ET.SubElement(g, field)
@@ -379,6 +383,11 @@ def main():
     n_pc = sync_system(roms, media, "nonsteam", ".nonsteam",
                        {k: (f"steam {v[0]}\n", v[1]) for k, v in nonsteam_games().items()})
     sync_system(roms, media, "hammerdeck", ".hd", {k: (f"{v}\n", {}) for k, v in TOOLS.items()})
+    try:  # keep the scraper off the HammerDeck menu ("Exclude from multi-scraper")
+        write_details(home, "hammerdeck", ".hd", None,
+                      fixed={k: {"nomultiscrape": "true"} for k in TOOLS})
+    except Exception as e:
+        print(f"ES-DE HammerDeck menu details not written: {e}", file=sys.stderr)
     print(f"ES-DE: {n_steam} Steam games, {n_pc} other PC games ({roms})")
 
 
