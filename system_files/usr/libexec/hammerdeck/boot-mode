@@ -5,13 +5,17 @@
 #
 #   boot-mode game           start into Steam Game Mode from the next boot
 #   boot-mode desktop        start into the KDE desktop from the next boot
+#   boot-mode retro          start into Retro Mode (ES-DE, Batocera-style) from the next boot
 #   boot-mode steam on|off   start Steam (in the background) with the desktop, or not
 #   boot-mode steam toggle
 #   boot-mode status
 #
 # The boot choice is Bazzite's own setting (same as "ujust set-default-game-mode"
-# / "ujust set-default-desktop"). Steam at startup is a per-user override of
-# /etc/xdg/autostart/steam.desktop in ~/.config/autostart.
+# / "ujust set-default-desktop"). Retro is the "desktop" login mode with Retro
+# Mode as the desktop session, so while it's on, "Switch to Desktop" in Game Mode
+# also opens Retro Mode; the KDE desktop is under HammerDeck > Desktop in ES-DE.
+# Steam at startup is a per-user override of /etc/xdg/autostart/steam.desktop in
+# ~/.config/autostart.
 set -u
 
 AUTOSTART="$HOME/.config/autostart/steam.desktop"
@@ -24,7 +28,18 @@ say() {
     fi
 }
 
-login_mode() { steamosctl get-default-login-mode 2>/dev/null || echo unknown; }
+RETRO=hammerdeck-retro.desktop
+DESKTOP=plasma.desktop
+
+login_mode() {
+    local m
+    m=$(steamosctl get-default-login-mode 2>/dev/null) || { echo unknown; return; }
+    if [[ "$m" == desktop && "$(steamosctl get-default-desktop-session 2>/dev/null)" == "$RETRO" ]]; then
+        echo retro
+    else
+        echo "$m"
+    fi
+}
 
 steam_autostart_on() { ! grep -qx "$MARK" "$AUTOSTART" 2>/dev/null; }
 
@@ -48,9 +63,15 @@ steam_set() {
 
 case "${1:-status}" in
     game)
+        steamosctl set-default-desktop-session "$DESKTOP"
         steamosctl set-default-login-mode game && say "HammerDeck will start in Game Mode from the next boot." ;;
     desktop)
+        steamosctl set-default-desktop-session "$DESKTOP" &&
         steamosctl set-default-login-mode desktop && say "HammerDeck will start on the desktop from the next boot." ;;
+    retro)
+        steamosctl set-default-desktop-session "$RETRO" &&
+        steamosctl set-default-login-mode desktop &&
+        say "HammerDeck will start in Retro Mode from the next boot. Back to normal: HammerDeck > Desktop, then Boot to Desktop." ;;
     steam)
         case "${2:-toggle}" in
             on)  steam_set on ;;
@@ -61,5 +82,5 @@ case "${1:-status}" in
         echo "Starts into: $(login_mode)"
         if steam_autostart_on; then echo "Steam with the desktop: on"; else echo "Steam with the desktop: off"; fi ;;
     *)
-        sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+        sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

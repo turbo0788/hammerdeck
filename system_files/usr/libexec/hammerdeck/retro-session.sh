@@ -11,4 +11,14 @@ if ! flatpak info net.retrodeck.retrodeck >/dev/null 2>&1; then
     exit 0
 fi
 
+# Put the Steam library (and the HammerDeck menu: Game Mode, Desktop, Restart,
+# Power Off) into ES-DE. Takes well under a second.
+/usr/libexec/hammerdeck/es-sync || true
+
+# Start Steam quietly in the background, so Steam games start quickly from ES-DE
+# and controllers get their Steam Input layouts. It has no window of its own.
+if command -v steam >/dev/null && ! pgrep -x steam >/dev/null; then
+    steam -silent >/dev/null 2>&1 &
+fi
+
 exec flatpak run net.retrodeck.retrodeck

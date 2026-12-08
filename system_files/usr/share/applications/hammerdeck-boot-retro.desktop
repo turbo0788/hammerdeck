@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Boot to Retro Mode
+Comment=Start HammerDeck in Retro Mode (ES-DE: emulators and the Steam library) from the next boot
+Exec=/usr/libexec/hammerdeck/boot-mode retro
+Icon=hammerdeck-retro-mode
+Terminal=false
+Type=Application
+Categories=System;Settings;
+Keywords=boot;startup;gamemode;session;steam;retro;emulation;es-de;batocera;
+StartupNotify=false

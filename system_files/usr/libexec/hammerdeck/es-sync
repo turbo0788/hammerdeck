@@ -1,0 +1,263 @@
+#!/usr/bin/python3
+"""Puts the Steam library into ES-DE (RetroDECK), next to the emulated systems.
+
+Run by retro-session.sh each time Retro Mode starts (it takes well under a second),
+or by hand. It adds three systems of its own to ES-DE:
+
+  steam       "Steam"           every installed Steam game (Linux and Windows/Proton)
+  nonsteam    "PC Games"        the non-Steam games in Steam's library: games from
+                                the Windows Game Installer, Heroic/Lutris games added
+                                to Steam, and so on
+  hammerdeck  "HammerDeck"      Game Mode, Desktop, Restart, Power Off
+
+Each game is a small file under <RetroDECK home>/roms/<system>/ holding its Steam id;
+the name of the file is the name ES-DE shows. Artwork is linked from Steam's own
+cache (covers, logos, backgrounds), so nothing is downloaded. Games that are no
+longer installed are removed on the next run. ES-DE starts games through
+/usr/libexec/hammerdeck/es-launch, which runs outside the RetroDECK sandbox.
+
+Only files this script made (extensions .steam / .nonsteam / .hd) are ever removed.
+"""
+import configparser
+import glob
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, "/usr/lib/hammerdeck")
+import hdsteam  # noqa: E402
+
+HOME = os.path.expanduser("~")
+RD_APP = os.path.join(HOME, ".var/app/net.retrodeck.retrodeck")
+RD_JSON = os.path.join(RD_APP, "config/retrodeck/retrodeck.json")
+OVERRIDE = os.path.join(HOME, ".local/share/flatpak/overrides/net.retrodeck.retrodeck")
+LAUNCH = "flatpak-spawn --host /usr/libexec/hammerdeck/es-launch %ROM%"
+
+# HammerDeck's own Steam tiles: not games
+OWN_TILES = {"Retro Mode", "RetroDECK", "Install Windows Game"}
+# Steam "games" that are really tools
+TOOL_RE = re.compile(r"^(Proton|Steam Linux Runtime|Steamworks Common|SteamVR|Steam Audio)\b", re.I)
+
+SYSTEMS = [
+    # name, full name, extension, theme
+    ("steam", "Steam", ".steam", "steam"),
+    ("nonsteam", "PC Games", ".nonsteam", "windows"),
+    ("hammerdeck", "HammerDeck", ".hd", "hammerdeck"),
+]
+
+TOOLS = {  # file name -> action for es-launch
+    "Game Mode": "gamemode",
+    "Desktop": "desktop",
+    "Restart": "reboot",
+    "Power Off": "poweroff",
+}
+
+
+def paths():
+    """RetroDECK's home, ROM and media folders (its first-time setup can move them)."""
+    p = {}
+    try:
+        with open(RD_JSON) as f:
+            p = json.load(f).get("paths", {})
+    except (OSError, ValueError):
+        pass
+    home = p.get("rd_home_path") or os.path.join(HOME, "retrodeck")
+    return (home,
+            p.get("roms_path") or os.path.join(home, "roms"),
+            p.get("downloaded_media_path") or os.path.join(home, "ES-DE/downloaded_media"))
+
+
+def safe_name(name):
+    name = re.sub(r"[/\x00-\x1f]", " ", name).strip().strip(".")
+    return re.sub(r"\s+", " ", name) or "Untitled"
+
+
+def read_acf(path):
+    """Just the top-level "key" "value" pairs of an appmanifest."""
+    out = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for m in re.finditer(r'^\s*"(\w+)"\s+"([^"]*)"', f.read(), re.M):
+                out.setdefault(m.group(1), m.group(2))
+    except OSError:
+        pass
+    return out
+
+
+def library_dirs():
+    vdf = os.path.join(hdsteam.STEAM, "steamapps/libraryfolders.vdf")
+    dirs = [os.path.join(hdsteam.STEAM, "steamapps")]
+    try:
+        with open(vdf, encoding="utf-8", errors="replace") as f:
+            for m in re.finditer(r'"path"\s+"([^"]+)"', f.read()):
+                d = os.path.join(m.group(1).replace("\\\\", "/"), "steamapps")
+                if os.path.realpath(d) not in map(os.path.realpath, dirs):
+                    dirs.append(d)
+    except OSError:
+        pass
+    return dirs
+
+
+def steam_games():
+    """{name: (appid, {media kind: image path})} for installed Steam games."""
+    games = {}
+    cache = os.path.join(hdsteam.STEAM, "appcache/librarycache")
+    for d in library_dirs():
+        for acf in glob.glob(os.path.join(d, "appmanifest_*.acf")):
+            a = read_acf(acf)
+            appid, name = a.get("appid"), a.get("name")
+            if not appid or not name or TOOL_RE.match(name):
+                continue
+            if not int(a.get("StateFlags", "0") or 0) & 4:  # 4 = fully installed
+                continue
+            art = {}
+            for kind, fname in (("covers", "library_600x900.jpg"), ("marquees", "logo.png"),
+                                ("fanart", "library_hero.jpg"), ("screenshots", "header.jpg")):
+                found = glob.glob(os.path.join(cache, appid, "**", fname), recursive=True)
+                if found:
+                    art[kind] = found[0]
+            # a user's own custom artwork wins
+            for u in hdsteam.steam_users():
+                grid = os.path.join(u, "config/grid")
+                for kind, suffix in (("covers", "p"), ("marquees", "_logo"), ("fanart", "_hero")):
+                    for ext in (".png", ".jpg"):
+                        f = os.path.join(grid, appid + suffix + ext)
+                        if os.path.exists(f):
+                            art[kind] = f
+            games[safe_name(name)] = (appid, art)
+    return games
+
+
+def nonsteam_games():
+    """{name: (64-bit game id, {media kind: image path})} for non-Steam games in Steam."""
+    games = {}
+    for u in hdsteam.steam_users():
+        for name, appid in hdsteam.read_shortcuts(os.path.join(u, "config/shortcuts.vdf")).items():
+            if name in OWN_TILES or appid is None:
+                continue
+            appid = int(appid)
+            gameid = (appid << 32) | 0x02000000
+            art = {}
+            grid = os.path.join(u, "config/grid")
+            for kind, suffix in (("covers", "p"), ("marquees", "_logo"), ("fanart", "_hero"),
+                                 ("screenshots", "")):
+                for ext in (".png", ".jpg"):
+                    f = os.path.join(grid, f"{appid}{suffix}{ext}")
+                    if os.path.exists(f):
+                        art[kind] = f
+                        break
+            games[safe_name(name)] = (f"{gameid} {appid}", art)
+    return games
+
+
+def sync_system(roms, media, system, ext, entries):
+    """entries: {name: (file contents, {media kind: image path})}. Returns count."""
+    folder = os.path.join(roms, system)
+    os.makedirs(folder, exist_ok=True)
+    wanted = {name + ext for name in entries}
+    for f in os.listdir(folder):  # games that are gone
+        if f.endswith(ext) and f not in wanted:
+            os.remove(os.path.join(folder, f))
+            for link in glob.glob(os.path.join(media, system, "*", glob.escape(f[:-len(ext)]) + ".*")):
+                if os.path.islink(link):
+                    os.remove(link)
+    for name, (content, art) in entries.items():
+        path = os.path.join(folder, name + ext)
+        try:
+            with open(path) as f:
+                same = f.read() == content
+        except OSError:
+            same = False
+        if not same:
+            with open(path, "w") as f:
+                f.write(content)
+        for kind, src in art.items():
+            dst_dir = os.path.join(media, system, kind)
+            os.makedirs(dst_dir, exist_ok=True)
+            dst = os.path.join(dst_dir, name + os.path.splitext(src)[1])
+            for old in glob.glob(os.path.join(dst_dir, glob.escape(name) + ".*")):
+                if old != dst and os.path.islink(old):
+                    os.remove(old)
+            if os.path.islink(dst) and os.readlink(dst) == src:
+                continue
+            if os.path.lexists(dst):
+                if not os.path.islink(dst):
+                    continue  # artwork the user scraped or added: keep it
+                os.remove(dst)
+            os.symlink(src, dst)
+    return len(entries)
+
+
+def write_systems(home):
+    """ES-DE custom systems file. RetroDECK links its ES-DE config folder to this one."""
+    d = os.path.join(home, "ES-DE/custom_systems")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, "es_systems.xml")
+    begin, end = "<!-- BEGIN HammerDeck -->", "<!-- END HammerDeck -->"
+    ours = [begin]
+    for name, full, ext, theme in SYSTEMS:
+        ours += ["    <system>",
+                 f"        <name>{name}</name>",
+                 f"        <fullname>{full}</fullname>",
+                 f"        <path>%ROMPATH%/{name}</path>",
+                 f"        <extension>{ext}</extension>",
+                 f"        <command label=\"HammerDeck\">{LAUNCH}</command>",
+                 f"        <platform>{'pc' if name != 'hammerdeck' else 'ignore'}</platform>",
+                 f"        <theme>{theme}</theme>",
+                 "    </system>"]
+    ours.append("    " + end)
+    block = "\n".join(ours)
+    try:
+        with open(path) as f:
+            text = f.read()
+    except OSError:
+        text = ""
+    if begin in text and end in text:  # keep any systems the user added themselves
+        new = re.sub(re.escape(begin) + ".*?" + re.escape(end), lambda _: block, text, flags=re.S)
+    elif "</systemList>" in text:
+        new = text.replace("</systemList>", "    " + block + "\n</systemList>", 1)
+    else:
+        new = ('<?xml version="1.0"?>\n<!-- ES-DE custom systems. The HammerDeck block is '
+               'rewritten by /usr/libexec/hammerdeck/es-sync; add your own outside it. -->\n'
+               "<systemList>\n    " + block + "\n</systemList>\n")
+    if new != text:
+        with open(path, "w") as f:
+            f.write(new)
+
+
+def allow_host_launch():
+    """Lets ES-DE (inside the RetroDECK flatpak) start es-launch on the host, via
+    flatpak-spawn --host. A per-user override, the same as Flatseal would write."""
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.optionxform = str
+    try:
+        cp.read(OVERRIDE)
+    except configparser.Error:
+        cp = configparser.ConfigParser(interpolation=None)
+        cp.optionxform = str
+    sect = "Session Bus Policy"
+    if cp.has_section(sect) and cp.get(sect, "org.freedesktop.Flatpak", fallback="") == "talk":
+        return
+    if not cp.has_section(sect):
+        cp.add_section(sect)
+    cp.set(sect, "org.freedesktop.Flatpak", "talk")
+    os.makedirs(os.path.dirname(OVERRIDE), exist_ok=True)
+    with open(OVERRIDE, "w") as f:
+        cp.write(f, space_around_delimiters=False)
+
+
+def main():
+    home, roms, media = paths()
+    allow_host_launch()
+    write_systems(home)
+    n_steam = sync_system(roms, media, "steam", ".steam",
+                          {k: (f"steam {v[0]}\n", v[1]) for k, v in steam_games().items()})
+    n_pc = sync_system(roms, media, "nonsteam", ".nonsteam",
+                       {k: (f"steam {v[0]}\n", v[1]) for k, v in nonsteam_games().items()})
+    sync_system(roms, media, "hammerdeck", ".hd", {k: (f"{v}\n", {}) for k, v in TOOLS.items()})
+    print(f"ES-DE: {n_steam} Steam games, {n_pc} other PC games ({roms})")
+
+
+if __name__ == "__main__":
+    main()
