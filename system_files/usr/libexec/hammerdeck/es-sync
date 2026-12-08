@@ -16,6 +16,11 @@ cache (covers, logos, backgrounds), so nothing is downloaded. Games that are no
 longer installed are removed on the next run. ES-DE starts games through
 /usr/libexec/hammerdeck/es-launch, which runs outside the RetroDECK sandbox.
 
+Steam games also get their details in ES-DE's game list (description, developer,
+publisher, genre, release date, Steam review score, players), read from Steam's
+own files (see hdappinfo.py). Only empty fields are filled, so anything edited in
+ES-DE is kept, as are play counts and favourites.
+
 It also keeps the HammerDeck ES-DE theme (/usr/share/hammerdeck/es-de) copied into
 ES-DE's theme folder, and picks it once, the first time; after that the theme set in
 ES-DE's UI Settings is left alone.
@@ -30,8 +35,10 @@ import os
 import re
 import shutil
 import sys
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, "/usr/lib/hammerdeck")
+import hdappinfo  # noqa: E402
 import hdsteam  # noqa: E402
 
 HOME = os.path.expanduser("~")
@@ -257,6 +264,51 @@ def allow_host_launch():
         cp.write(f, space_around_delimiters=False)
 
 
+DETAIL_FIELDS = ("desc", "rating", "releasedate", "developer", "publisher", "genre", "players")
+
+
+def write_details(home, system, ext, appids):
+    """Fill in empty details in ES-DE's gamelist.xml. appids: {file name: Steam appid}."""
+    if not appids:
+        return
+    info = hdappinfo.details(sorted(set(appids.values())))
+    path = os.path.join(home, "ES-DE/gamelists", system, "gamelist.xml")
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError):
+        root = ET.Element("gameList")
+    games = {g.findtext("path"): g for g in root.findall("game")}
+    changed = False
+    for name, appid in sorted(appids.items()):
+        d = info.get(appid) or {}
+        if not d:
+            continue
+        rel = f"./{name}{ext}"
+        g = games.get(rel)
+        if g is None:
+            g = ET.SubElement(root, "game")
+            ET.SubElement(g, "path").text = rel
+            ET.SubElement(g, "name").text = name
+            changed = True
+        for field in DETAIL_FIELDS:
+            if field in d and not (g.findtext(field) or "").strip():
+                el = g.find(field)
+                if el is None:
+                    el = ET.SubElement(g, field)
+                el.text = d[field]
+                changed = True
+    if not changed:
+        return
+    ET.indent(root, "\t")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".hammerdeck-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0"?>\n')
+        f.write(ET.tostring(root, encoding="unicode"))
+        f.write("\n")
+    os.replace(tmp, path)
+
+
 def mirror(src, dst):
     """Make dst a copy of src (only changed files are written; extra files removed)."""
     os.makedirs(dst, exist_ok=True)
@@ -317,8 +369,13 @@ def main():
         install_theme(home)
     except OSError as e:
         print(f"ES-DE theme not installed: {e}", file=sys.stderr)
+    steam = steam_games()
     n_steam = sync_system(roms, media, "steam", ".steam",
-                          {k: (f"steam {v[0]}\n", v[1]) for k, v in steam_games().items()})
+                          {k: (f"steam {v[0]}\n", v[1]) for k, v in steam.items()})
+    try:
+        write_details(home, "steam", ".steam", {k: v[0] for k, v in steam.items()})
+    except Exception as e:  # details are a nicety: never stop Retro Mode over them
+        print(f"ES-DE game details not written: {e}", file=sys.stderr)
     n_pc = sync_system(roms, media, "nonsteam", ".nonsteam",
                        {k: (f"steam {v[0]}\n", v[1]) for k, v in nonsteam_games().items()})
     sync_system(roms, media, "hammerdeck", ".hd", {k: (f"{v}\n", {}) for k, v in TOOLS.items()})
