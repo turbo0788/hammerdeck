@@ -1,6 +1,6 @@
 [Unit]
 Description=HammerDeck: start the game picked in Retro Mode
-After=gamescope-session-plus@steam.service
+After=gamescope-session-plus@steam.service gamescope-session-plus@ogui-steam.service
 
 [Service]
 Type=simple
