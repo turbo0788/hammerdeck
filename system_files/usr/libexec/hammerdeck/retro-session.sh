@@ -15,10 +15,9 @@ fi
 # Power Off) into ES-DE. Takes well under a second.
 /usr/libexec/hammerdeck/es-sync || true
 
-# Start Steam quietly in the background, so Steam games start quickly from ES-DE
-# and controllers get their Steam Input layouts. It has no window of its own.
-if command -v steam >/dev/null && ! pgrep -x steam >/dev/null; then
-    steam -silent >/dev/null 2>&1 &
-fi
+# Steam is NOT started here: inside a Gamescope session the Steam client takes
+# over the screen and input (as it does in Game Mode), which hid ES-DE and left
+# nothing to click. Steam games chosen in ES-DE are played in Game Mode instead
+# (es-launch), which comes back here when the game closes.
 
 exec flatpak run net.retrodeck.retrodeck

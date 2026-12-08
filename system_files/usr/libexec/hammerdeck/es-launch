@@ -5,69 +5,32 @@
 #   es-launch <file>   the file holds "steam <game id> [<short app id>]" or one of
 #                      gamemode | desktop | reboot | poweroff
 #
-# Steam games start through the Steam client (started silently if it isn't
-# running yet), so Proton, Steam Input and cloud saves work as usual. This
-# waits until the game has closed, so ES-DE stays paused in the background.
+# Steam games are played in Steam Game Mode, the way Steam is meant to run in a
+# Gamescope session (running the Steam client inside Retro Mode makes it take
+# over the screen). This leaves a note for pending-game, switches to Game Mode,
+# and pending-game starts the game there and comes back to Retro Mode when it
+# closes.
 set -u
-LOG="${XDG_STATE_HOME:-$HOME/.local/state}/hammerdeck/es-launch.log"
-mkdir -p "${LOG%/*}"
-exec >>"$LOG" 2>&1
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/hammerdeck"
+mkdir -p "$STATE"
+exec >>"$STATE/es-launch.log" 2>&1
 echo "--- $(date '+%F %T') $*"
 
 read -r what id short < "${1:?usage: es-launch <file>}" || true
-short="${short:-$id}"   # non-Steam games: the short app id Steam also uses
-
-steam_running() { pgrep -x steam >/dev/null; }
-
-steam_stop() {
-    steam_running || return 0
-    steam -shutdown >/dev/null 2>&1 &
-    for _ in $(seq 20); do steam_running || return 0; sleep 0.5; done
-}
-
-steam_start() {
-    steam_running && return 0
-    steam -silent >/dev/null 2>&1 &
-    disown
-    # wait for the client to be up (its IPC pipe), at most 90 s
-    for _ in $(seq 180); do
-        [[ -p "$HOME/.steam/steam.pipe" ]] && pgrep -f steamwebhelper >/dev/null && { sleep 3; return 0; }
-        sleep 0.5
-    done
-}
-
-game_pids() {
-    # Steam runs every game under its "reaper" process, tagged with the app id.
-    # Non-Steam games are tagged with either the short or the long id.
-    pgrep -f "reaper SteamLaunch AppId=($id|$short)( |$)"
-}
 
 case "$what" in
     steam)
-        [[ "$id" =~ ^[0-9]+$ && "$short" =~ ^[0-9]+$ ]] || { echo "bad id: $id $short"; exit 1; }
-        steam_start
-        steam "steam://rungameid/$id" >/dev/null 2>&1 &
-        # wait up to 2 minutes for the game to start (first run may install
-        # Proton or run setup), then until it's gone
-        started=
-        for _ in $(seq 120); do
-            if game_pids >/dev/null; then started=1; break; fi
-            sleep 1
-        done
-        if [[ -z "$started" ]]; then echo "game $id didn't start"; exit 0; fi
-        while game_pids >/dev/null; do sleep 2; done
-        echo "game $id closed" ;;
+        [[ "$id" =~ ^[0-9]+$ && "${short:-0}" =~ ^[0-9]+$ ]] || { echo "bad id: $id ${short:-}"; exit 1; }
+        printf '%s %s\n' "$id" "${short:-$id}" > "$STATE/pending-game"
+        steamosctl switch-to-game-mode ;;
     gamemode)
-        steam_stop
+        rm -f "$STATE/pending-game"
         steamosctl switch-to-game-mode ;;
     desktop)
-        steam_stop
         steamosctl switch-to-desktop-mode plasma.desktop ;;
     reboot)
-        steam_stop
         systemctl reboot ;;
     poweroff)
-        steam_stop
         systemctl poweroff ;;
     *)
         echo "unknown entry: $what"; exit 1 ;;

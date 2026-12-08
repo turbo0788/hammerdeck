@@ -1,0 +1,41 @@
+#!/bin/bash
+# Runs when Steam Game Mode starts (hammerdeck-pending-game.service). If a game
+# was picked in Retro Mode (es-launch left a note), starts it once Steam is up,
+# waits until it closes, then goes back to Retro Mode.
+set -u
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/hammerdeck"
+NOTE="$STATE/pending-game"
+[[ -f "$NOTE" ]] || exit 0
+# a note older than 3 minutes is left over from a crash or reboot: ignore it
+fresh=$(find "$NOTE" -mmin -3)
+read -r id short < "$NOTE" || true
+rm -f "$NOTE"
+[[ -n "$fresh" && -n "${id:-}" ]] || exit 0
+exec >>"$STATE/es-launch.log" 2>&1
+echo "--- $(date '+%F %T') pending-game $id ${short:-}"
+[[ "$id" =~ ^[0-9]+$ && "${short:-$id}" =~ ^[0-9]+$ ]] || exit 1
+short="${short:-$id}"
+
+game_running() { pgrep -f "reaper SteamLaunch AppId=($id|$short)( |$)" >/dev/null; }
+
+# wait for Steam's Game Mode UI (at most 2 minutes)
+for _ in $(seq 240); do
+    pgrep -f "steamwebhelper" >/dev/null && [[ -p "$HOME/.steam/steam.pipe" ]] && break
+    sleep 0.5
+done
+sleep 5
+steam "steam://rungameid/$id" >/dev/null 2>&1 &
+
+started=
+for _ in $(seq 120); do
+    game_running && { started=1; break; }
+    sleep 1
+done
+if [[ -z "$started" ]]; then
+    echo "game $id didn't start; staying in Game Mode"
+    exit 0
+fi
+while game_running; do sleep 2; done
+echo "game $id closed; back to Retro Mode"
+sleep 2
+steamosctl switch-to-desktop-mode hammerdeck-retro.desktop

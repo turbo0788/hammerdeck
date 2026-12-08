@@ -24,9 +24,10 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 | `system_files/usr/libexec/hammerdeck/boot-mode` | Boot to Game Mode, the desktop or Retro Mode, Steam at startup on/off (see [Boot mode and speed](#boot-mode-and-speed)) |
 | `system_files/usr/share/wayland-sessions/hammerdeck-retro.desktop` | The **HammerDeck Retro Mode** session |
 | `system_files/usr/share/gamescope-session-plus/sessions.d/hammerdeck-retro` | Runs Retro Mode through Bazzite's Gamemode session runner, and returns to Gamemode when ES-DE quits |
-| `system_files/usr/libexec/hammerdeck/retro-session.sh` | Starts RetroDECK inside the Retro Mode session (after es-sync, with Steam quietly in the background) |
+| `system_files/usr/libexec/hammerdeck/retro-session.sh` | Starts RetroDECK inside the Retro Mode session (after es-sync) |
 | `system_files/usr/libexec/hammerdeck/es-sync` | Puts the Steam library and the HammerDeck menu (Game Mode, Desktop, Restart, Power Off) into ES-DE |
-| `system_files/usr/libexec/hammerdeck/es-launch` | Starts those from ES-DE: Steam games through Steam, and waits until they close |
+| `system_files/usr/libexec/hammerdeck/es-launch` | Starts those from ES-DE. Steam games are handed to Game Mode |
+| `system_files/usr/libexec/hammerdeck/pending-game`, `usr/lib/systemd/user/hammerdeck-pending-game.service` | When Game Mode starts: plays the game picked in ES-DE, then goes back to Retro Mode |
 | `system_files/usr/libexec/hammerdeck/retro-mode` | Switches to Retro Mode (run by the "Retro Mode" tile in Steam and the app menu) |
 | `system_files/usr/libexec/hammerdeck/user-setup` | Runs at login: creates the ROM/BIOS folders and adds the Retro Mode, RetroDECK and Install Windows Game tiles to Steam |
 | `system_files/usr/libexec/hammerdeck/windows-installer` | The **Windows Game Installer** (see below) |
@@ -162,9 +163,11 @@ Retro Mode turns the machine into a Batocera-style retro console: ES-DE (from Re
 - **Starting in it, like Batocera:** "Boot to Retro Mode" in the app menu (see [Boot mode and speed](#boot-mode-and-speed)).
 - **Just want to play retro games inside Gamemode?** The **RetroDECK** tile in Steam runs ES-DE as a normal game, with the Steam overlay.
 
-**Steam and PC games in ES-DE:** each time Retro Mode starts, `es-sync` adds two systems: **Steam** (every installed Steam game, Linux or Windows/Proton) and **PC Games** (the non-Steam games in your Steam library: from the Windows Game Installer, or Heroic/Lutris games added to Steam with their "Add to Steam" option). Cover art, logos and backgrounds come from Steam's own cache, so there's nothing to scrape. Uninstalled games drop off on the next start. Steam runs quietly in the background in Retro Mode, so games start through it as usual (Proton, controller layouts, cloud saves). ES-DE stays paused until the game closes. Installing and buying games is still done in Steam or Heroic.
+**Steam and PC games in ES-DE:** each time Retro Mode starts, `es-sync` adds two systems: **Steam** (every installed Steam game, Linux or Windows/Proton) and **PC Games** (the non-Steam games in your Steam library: from the Windows Game Installer, or Heroic/Lutris games added to Steam with their "Add to Steam" option). Cover art, logos and backgrounds come from Steam's own cache, so there's nothing to scrape. Uninstalled games drop off on the next start. Picking one switches to Steam Game Mode, which starts the game (Proton, controller layouts and cloud saves as usual); when the game closes, you're back in Retro Mode. Each switch takes a few seconds. (Steam can't run inside Retro Mode itself: in a Gamescope session the Steam client takes over the screen and input, hiding ES-DE.) Installing and buying games is still done in Steam or Heroic.
 
 How the launch works: ES-DE runs inside the RetroDECK flatpak, so it starts `/usr/libexec/hammerdeck/es-launch` on the host with `flatpak-spawn --host`. That needs one extra flatpak permission for RetroDECK (`org.freedesktop.Flatpak`), which `es-sync` adds as a per-user override in `~/.local/share/flatpak/overrides/`. Its systems are in a marked block of `~/retrodeck/ES-DE/custom_systems/es_systems.xml`, and anything you add outside that block is kept. Log: `~/.local/state/hammerdeck/es-launch.log`.
+
+**First time:** if RetroDECK hasn't been set up yet, the Retro Mode entry opens RetroDECK's setup in the current desktop or Game Mode (its pop-ups need a mouse or touch) instead of switching. Choose **Internal Storage**, then open Retro Mode again.
 
 **ROMs and BIOS:** each user gets `~/retrodeck/roms/<system>` (one folder per system ES-DE knows: `snes`, `gba`, `psx`, ...) and `~/retrodeck/bios` on first login, so games can be copied in before RetroDECK is ever opened. When RetroDECK's first-time setup asks where to store data, choose **Internal Storage**: it keeps these folders and everything in them. To use an SD card instead, choose SD Card and move the files over.
 

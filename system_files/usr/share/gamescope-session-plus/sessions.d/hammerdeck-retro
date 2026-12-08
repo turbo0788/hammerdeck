@@ -6,23 +6,13 @@
 
 CLIENTCMD="/usr/libexec/hammerdeck/retro-session.sh"
 
-# Steam runs quietly in the background in Retro Mode (retro-session.sh); close it
-# properly before the session ends, so Game Mode's Steam starts cleanly.
-stop_background_steam() {
-	pgrep -x steam >/dev/null || return 0
-	steam -shutdown >/dev/null 2>&1 &
-	for _ in $(seq 20); do pgrep -x steam >/dev/null || return 0; sleep 0.5; done
-}
-
 # Quitting ES-DE (or RetroDECK not starting) goes back to Steam Gamemode,
 # so a handheld never gets stuck at a login screen.
 post_client_shutdown() {
-	stop_background_steam
 	steamosctl switch-to-game-mode || true
 }
 
 # gamescope-session-plus calls this if the session keeps crashing on start.
 short_session_recover() {
-	stop_background_steam
 	steamosctl switch-to-game-mode || true
 }

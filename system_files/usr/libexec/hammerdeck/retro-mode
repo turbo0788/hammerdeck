@@ -2,4 +2,14 @@
 # Switch from Gamemode (or the desktop) to HammerDeck Retro Mode.
 # This is what the "Retro Mode" tile in Steam and the app-menu entry run.
 # It's a one-time switch: quitting ES-DE, or rebooting, comes back to Gamemode.
+
+# RetroDECK's first-time setup asks questions in pop-up windows. Do that here,
+# in the current desktop or Game Mode, where they work with mouse, touch and
+# Steam's controller support; switch to Retro Mode the next time.
+if ! [[ -f "$HOME/.var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json" ]]; then
+    notify-send -a HammerDeck -i hammerdeck-retro-mode "Retro Mode" \
+        "First, a one-time RetroDECK setup. Choose \"Internal Storage\". Then open Retro Mode again." 2>/dev/null || true
+    exec flatpak run net.retrodeck.retrodeck
+fi
+
 exec steamosctl switch-to-desktop-mode hammerdeck-retro.desktop
