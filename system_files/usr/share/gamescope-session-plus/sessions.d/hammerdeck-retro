@@ -18,13 +18,17 @@ GAMESCOPECMD="gamescope \
 	--hide-cursor-delay ${HIDE_CURSOR_DELAY_MS:-3000} \
 	--fade-out-duration ${FADE_OUT_DURATION_MS:-200}"
 
-# Quitting ES-DE (or RetroDECK not starting) goes back to Steam Gamemode,
-# so a handheld never gets stuck at a login screen.
+# Quitting ES-DE (or RetroDECK not starting) goes to the KDE desktop, so a
+# handheld never gets stuck at a login screen. Skipped when es-launch has just
+# switched somewhere itself (Game Mode for a Steam game, the desktop, restart):
+# its note in ~/.local/state/hammerdeck/switching is less than a minute old.
 post_client_shutdown() {
-	steamosctl switch-to-game-mode || true
+	local note="${XDG_STATE_HOME:-$HOME/.local/state}/hammerdeck/switching"
+	[[ -n "$(find "$note" -mmin -1 2>/dev/null)" ]] && return 0
+	steamosctl switch-to-desktop-mode plasma.desktop || true
 }
 
 # gamescope-session-plus calls this if the session keeps crashing on start.
 short_session_recover() {
-	steamosctl switch-to-game-mode || true
+	steamosctl switch-to-desktop-mode plasma.desktop || true
 }

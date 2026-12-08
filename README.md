@@ -23,7 +23,7 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 | `system_files/usr/lib/systemd/system/hammerdeck-flatpaks.service`, `.timer` | Runs the installer in the background two minutes after boot, so boot never waits for the network |
 | `system_files/usr/libexec/hammerdeck/boot-mode` | Boot to Game Mode, the desktop or Retro Mode, Steam at startup on/off (see [Boot mode and speed](#boot-mode-and-speed)) |
 | `system_files/usr/share/wayland-sessions/hammerdeck-retro.desktop` | The **HammerDeck Retro Mode** session |
-| `system_files/usr/share/gamescope-session-plus/sessions.d/hammerdeck-retro` | Runs Retro Mode through Bazzite's Gamemode session runner, and returns to Gamemode when ES-DE quits |
+| `system_files/usr/share/gamescope-session-plus/sessions.d/hammerdeck-retro` | Runs Retro Mode through Bazzite's Gamemode session runner, and goes to the desktop when ES-DE quits |
 | `system_files/usr/libexec/hammerdeck/retro-session.sh` | Starts RetroDECK inside the Retro Mode session (after es-sync) |
 | `system_files/usr/libexec/hammerdeck/es-sync` | Puts the Steam library and the HammerDeck menu (Game Mode, Desktop, Restart, Power Off) into ES-DE |
 | `system_files/usr/share/hammerdeck/es-de/hammerdeck-es-de/` | The HammerDeck theme for ES-DE (Retro Mode's menu); `es-sync` copies it into RetroDECK |
@@ -159,12 +159,13 @@ To turn the Steam videos off on a machine: `ujust configure-override-videos disa
 
 Retro Mode turns the machine into a Batocera-style retro console: ES-DE (from RetroDECK) runs full screen with no Steam in the way.
 
-- **Getting in:** pick the **Retro Mode** tile in your Steam library (or "Retro Mode" in the desktop app menu).
-- **Getting out:** the **HammerDeck** system in ES-DE has Game Mode, Desktop, Restart and Power Off. Quitting ES-DE (Start → Quit) also goes to Gamemode.
+- **From the desktop:** "Retro Mode" in the app menu opens ES-DE full screen right on the desktop. Nothing logs out: quitting ES-DE (or HammerDeck → Desktop) puts you back on the desktop as you left it, and Steam games picked in ES-DE start in the desktop Steam client.
+- **From Game Mode:** the **Retro Mode** tile in your Steam library switches to Retro Mode's own console-style session.
+- **Getting out:** the **HammerDeck** system in ES-DE has Game Mode, Desktop, Restart and Power Off. Quitting ES-DE (Start → Quit) goes to the desktop, not Steam.
 - **Starting in it, like Batocera:** "Boot to Retro Mode" in the app menu (see [Boot mode and speed](#boot-mode-and-speed)).
 - **Just want to play retro games inside Gamemode?** The **RetroDECK** tile in Steam runs ES-DE as a normal game, with the Steam overlay.
 
-**Steam and PC games in ES-DE:** each time Retro Mode starts, `es-sync` adds two systems: **Steam** (every installed Steam game, Linux or Windows/Proton) and **PC Games** (the non-Steam games in your Steam library: from the Windows Game Installer, or Heroic/Lutris games added to Steam with their "Add to Steam" option). Cover art, logos and backgrounds come from Steam's own cache, so there's nothing to scrape. Uninstalled games drop off on the next start. Picking one switches to Steam Game Mode, which starts the game (Proton, controller layouts and cloud saves as usual); when the game closes, you're back in Retro Mode. Each switch takes a few seconds. (Steam can't run inside Retro Mode itself: in a Gamescope session the Steam client takes over the screen and input, hiding ES-DE.) Installing and buying games is still done in Steam or Heroic.
+**Steam and PC games in ES-DE:** each time Retro Mode starts, `es-sync` adds two systems: **Steam** (every installed Steam game, Linux or Windows/Proton) and **PC Games** (the non-Steam games in your Steam library: from the Windows Game Installer, or Heroic/Lutris games added to Steam with their "Add to Steam" option). Cover art, logos and backgrounds come from Steam's own cache, so there's nothing to scrape. Uninstalled games drop off on the next start. When ES-DE was opened on the desktop, picking one just starts it in Steam on the desktop. In Retro Mode's own session, picking one switches to Steam Game Mode, which starts the game (Proton, controller layouts and cloud saves as usual); when the game closes, you're back in Retro Mode. Each switch takes a few seconds. (Steam can't run inside Retro Mode itself: in a Gamescope session the Steam client takes over the screen and input, hiding ES-DE.) Installing and buying games is still done in Steam or Heroic.
 
 **The HammerDeck theme:** ES-DE looks like the boot screen: dark stone, red neon panels, the anvil and HAMMERDECK up top, neon lettering for Steam, PC Games and the HammerDeck menu, and its own neon clicks and buzzes. Three layouts, picked in ES-DE under Main Menu → UI Settings → Theme Variant: **Game list with covers** (the default), **Game list with videos**, and **Cover grid**. For Steam games the faded background is the game's own Steam artwork. `es-sync` copies the theme into RetroDECK's theme folder each time Retro Mode starts and switches ES-DE to it once; if you pick another theme in UI Settings, that choice stays. The system logos, console pictures, system facts and the Exo 2 font are read at run time from ES-DE's Slate theme inside RetroDECK, so nothing of theirs is copied into HammerDeck. A system with no logo shows its name instead.
 
@@ -248,7 +249,7 @@ Not fixable in software: the Dell firmware's own ~8 s. In the BIOS setup (F2 at 
 - [x] **Phase 1:** custom image, bundled apps, Retro Mode session (experimental). Tested in a VMware VM: the switch, app install and session file all work.
 - [x] AMD/Intel and NVIDIA versions
 - [ ] **Phase 2:** polish Retro Mode.
-  - [x] Run it through Bazzite's Gamemode session runner; quitting ES-DE returns to Gamemode
+  - [x] Run it through Bazzite's Gamemode session runner; quitting ES-DE goes to the desktop
   - [x] "Retro Mode" and "RetroDECK" tiles in Steam, with artwork
   - [x] Create ROM/BIOS folders ahead of time
   - [x] Boot straight into Retro Mode (Boot to Retro Mode)

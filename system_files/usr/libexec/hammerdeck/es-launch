@@ -5,11 +5,15 @@
 #   es-launch <file>   the file holds "steam <game id> [<short app id>]" or one of
 #                      gamemode | desktop | reboot | poweroff
 #
-# Steam games are played in Steam Game Mode, the way Steam is meant to run in a
-# Gamescope session (running the Steam client inside Retro Mode makes it take
-# over the screen). This leaves a note for pending-game, switches to Game Mode,
-# and pending-game starts the game there and comes back to Retro Mode when it
-# closes.
+# On the KDE desktop (RetroDECK opened from the app menu or Steam's desktop
+# client), everything stays on the desktop: Steam games start in the desktop
+# Steam client, "Desktop" just closes ES-DE, and nothing logs the desktop out.
+#
+# In Retro Mode (its own Gamescope session), Steam games are played in Steam
+# Game Mode, the way Steam is meant to run in a Gamescope session (running the
+# Steam client inside Retro Mode makes it take over the screen). This leaves a
+# note for pending-game, switches to Game Mode, and pending-game starts the game
+# there and comes back to Retro Mode when it closes.
 set -u
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/hammerdeck"
 mkdir -p "$STATE"
@@ -18,16 +22,33 @@ echo "--- $(date '+%F %T') $*"
 
 read -r what id short < "${1:?usage: es-launch <file>}" || true
 
+# The KDE desktop is running: ES-DE is a window on it, not the Retro Mode session.
+on_desktop() { pgrep -u "$(id -u)" -x plasmashell >/dev/null; }
+
+# Retro Mode's session goes to the desktop when ES-DE quits, unless this note is
+# fresh (see sessions.d/hammerdeck-retro): we're switching somewhere ourselves.
+on_desktop || touch "$STATE/switching"
+
 case "$what" in
     steam)
         [[ "$id" =~ ^[0-9]+$ && "${short:-0}" =~ ^[0-9]+$ ]] || { echo "bad id: $id ${short:-}"; exit 1; }
+        if on_desktop; then
+            # Starts Steam in the background first if it isn't running.
+            steam=steam; command -v bazzite-steam >/dev/null && steam=bazzite-steam
+            setsid -f "$steam" -silent "steam://rungameid/$id" >/dev/null 2>&1
+            exit 0
+        fi
         printf '%s %s\n' "$id" "${short:-$id}" > "$STATE/pending-game"
         steamosctl switch-to-game-mode ;;
     gamemode)
         rm -f "$STATE/pending-game"
         steamosctl switch-to-game-mode ;;
     desktop)
-        steamosctl switch-to-desktop-mode plasma.desktop ;;
+        if on_desktop; then
+            pkill -u "$(id -u)" -x es-de   # already on the desktop: just close ES-DE
+        else
+            steamosctl switch-to-desktop-mode plasma.desktop
+        fi ;;
     reboot)
         systemctl reboot ;;
     poweroff)
