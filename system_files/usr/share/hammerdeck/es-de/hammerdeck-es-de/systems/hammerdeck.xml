@@ -1,0 +1,32 @@
+<!-- HammerDeck's own system (Game Mode, Desktop, Restart, Power Off): its own logo and
+     picture, and no game details (there are none) - the neon anvil instead. -->
+<theme>
+    <variables>
+        <systemLogo>./images/header.png</systemLogo>
+        <systemPicture>./images/anvil.png</systemPicture>
+    </variables>
+    <view name="system">
+        <text name="info1"><text>Switch to Steam Game Mode or the desktop</text></text>
+        <text name="info2"><text>Restart or power off the HammerDeck</text></text>
+    </view>
+    <view name="gamelist">
+        <text name="labelReleasedate, labelDeveloper, labelPublisher, labelGenre, labelPlayers,
+                    labelLastplayed, labelPlaytime, developer, publisher, genre, players, playtime,
+                    description, gameName">
+            <visible>false</visible>
+        </text>
+        <datetime name="releasedate, lastplayed">
+            <visible>false</visible>
+        </datetime>
+        <rating name="rating">
+            <visible>false</visible>
+        </rating>
+        <image name="hammerdeckAnvil">
+            <pos>0.7125 0.5</pos>
+            <origin>0.5 0.5</origin>
+            <maxSize>0.42 0.5</maxSize>
+            <path>./../images/anvil.png</path>
+            <zIndex>20</zIndex>
+        </image>
+    </view>
+</theme>

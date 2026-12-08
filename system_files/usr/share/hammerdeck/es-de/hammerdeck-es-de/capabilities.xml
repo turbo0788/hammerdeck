@@ -1,0 +1,19 @@
+<!--
+    HammerDeck theme for ES-DE: what it offers in ES-DE's UI settings.
+-->
+<themeCapabilities>
+    <themeName>HammerDeck</themeName>
+
+    <variant name="list">
+        <label>Game list with covers</label>
+        <selectable>true</selectable>
+    </variant>
+    <variant name="listVideo">
+        <label>Game list with videos</label>
+        <selectable>true</selectable>
+    </variant>
+    <variant name="grid">
+        <label>Cover grid</label>
+        <selectable>true</selectable>
+    </variant>
+</themeCapabilities>

@@ -16,13 +16,19 @@ cache (covers, logos, backgrounds), so nothing is downloaded. Games that are no
 longer installed are removed on the next run. ES-DE starts games through
 /usr/libexec/hammerdeck/es-launch, which runs outside the RetroDECK sandbox.
 
+It also keeps the HammerDeck ES-DE theme (/usr/share/hammerdeck/es-de) copied into
+ES-DE's theme folder, and picks it once, the first time; after that the theme set in
+ES-DE's UI Settings is left alone.
+
 Only files this script made (extensions .steam / .nonsteam / .hd) are ever removed.
 """
 import configparser
+import filecmp
 import glob
 import json
 import os
 import re
+import shutil
 import sys
 
 sys.path.insert(0, "/usr/lib/hammerdeck")
@@ -32,6 +38,10 @@ HOME = os.path.expanduser("~")
 RD_APP = os.path.join(HOME, ".var/app/net.retrodeck.retrodeck")
 RD_JSON = os.path.join(RD_APP, "config/retrodeck/retrodeck.json")
 OVERRIDE = os.path.join(HOME, ".local/share/flatpak/overrides/net.retrodeck.retrodeck")
+ES_SETTINGS = os.path.join(RD_APP, "config/ES-DE/settings/es_settings.xml")
+THEME_SRC = "/usr/share/hammerdeck/es-de/hammerdeck-es-de"
+THEME_NAME = os.path.basename(THEME_SRC)
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "hammerdeck")
 LAUNCH = "flatpak-spawn --host /usr/libexec/hammerdeck/es-launch %ROM%"
 
 # HammerDeck's own Steam tiles: not games
@@ -247,10 +257,66 @@ def allow_host_launch():
         cp.write(f, space_around_delimiters=False)
 
 
+def mirror(src, dst):
+    """Make dst a copy of src (only changed files are written; extra files removed)."""
+    os.makedirs(dst, exist_ok=True)
+    want = set(os.listdir(src))
+    for name in os.listdir(dst):
+        if name not in want:
+            p = os.path.join(dst, name)
+            shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+    for name in want:
+        s, d = os.path.join(src, name), os.path.join(dst, name)
+        if os.path.isdir(s):
+            if os.path.lexists(d) and not os.path.isdir(d):
+                os.remove(d)
+            mirror(s, d)
+        elif not (os.path.isfile(d) and filecmp.cmp(s, d, shallow=False)):
+            shutil.copyfile(s, d)
+
+
+def setting(text, kind, name):
+    m = re.search(rf'<{kind} name="{name}" value="([^"]*)"', text)
+    return m.group(1) if m else None
+
+
+def set_setting(text, kind, name, value):
+    line = f'<{kind} name="{name}" value="{value}" />'
+    new, n = re.subn(rf'<{kind} name="{name}" value="[^"]*"\s*/>', lambda _: line, text)
+    return new if n else text.rstrip("\n") + "\n" + line + "\n"
+
+
+def install_theme(home):
+    """Copy the HammerDeck theme into ES-DE's theme folder; choose it the first time."""
+    if not os.path.isdir(THEME_SRC):
+        return
+    try:
+        with open(ES_SETTINGS) as f:
+            text = f.read()
+    except OSError:
+        text = None  # RetroDECK's first-time setup hasn't run yet
+    themes = (text and setting(text, "string", "UserThemeDirectory")) or os.path.join(home, "ES-DE/themes")
+    mirror(THEME_SRC, os.path.join(themes, THEME_NAME))
+    marker = os.path.join(STATE, "es-de-theme-chosen")
+    if text is None or os.path.exists(marker):
+        return
+    new = set_setting(text, "string", "Theme", THEME_NAME)
+    new = set_setting(new, "string", "ThemeVariant", "list")
+    if new != text:
+        with open(ES_SETTINGS, "w") as f:
+            f.write(new)
+    os.makedirs(STATE, exist_ok=True)
+    open(marker, "w").close()
+
+
 def main():
     home, roms, media = paths()
     allow_host_launch()
     write_systems(home)
+    try:
+        install_theme(home)
+    except OSError as e:
+        print(f"ES-DE theme not installed: {e}", file=sys.stderr)
     n_steam = sync_system(roms, media, "steam", ".steam",
                           {k: (f"steam {v[0]}\n", v[1]) for k, v in steam_games().items()})
     n_pc = sync_system(roms, media, "nonsteam", ".nonsteam",

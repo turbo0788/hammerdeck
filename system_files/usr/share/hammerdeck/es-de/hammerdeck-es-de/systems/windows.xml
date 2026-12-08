@@ -1,0 +1,6 @@
+<!-- PC Games (HammerDeck's non-Steam games use this theme) and ES-DE's Windows system. -->
+<theme>
+    <variables>
+        <systemLogo>./images/logo-pcgames.png</systemLogo>
+    </variables>
+</theme>

@@ -1,0 +1,6 @@
+<!-- Steam: HammerDeck's neon lettering (the usual logo is too dark on the stone). -->
+<theme>
+    <variables>
+        <systemLogo>./images/logo-steam.png</systemLogo>
+    </variables>
+</theme>
