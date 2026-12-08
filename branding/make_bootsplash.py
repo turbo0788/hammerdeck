@@ -1,22 +1,15 @@
 #!/usr/bin/env python3
 """
-HammerDeck Steam startup video and the boot screen's disk-password box.
+The boot screen's disk-password box: build_files/branding/plymouth/prompt.png
+and bullet.png, shown by the Plymouth script when an encrypted disk needs unlocking.
 
-(The boot and shutdown screens themselves are drawn at 4K by make_bootscreen.py.
-source/boot-splash.mp4, the Gemini "anvil builds itself" video they used to be cut
-from, is kept for reference.)
+(The boot and shutdown screens are drawn by make_bootscreen.py, the Steam Game Mode
+videos by make_steam_videos.py. source/boot-splash.mp4 and source/startup-video.mp4,
+the Gemini videos they used to come from, are kept for reference.)
 
-Steam startup video, from source/startup-video.mp4 (Gemini: a bolt hits the
-emblem, the hammer strikes the anvil, the "BOOTING SYSTEM" bar fills):
-  build_files/branding/startup.webm, from 1 s to the end, with fades.
-
-Password box: build_files/branding/plymouth/prompt.png and bullet.png, shown by
-the Plymouth script when an encrypted disk needs unlocking.
-
-Needs Pillow and ffmpeg. Run from the repo root: python3 branding/make_bootsplash.py
+Needs Pillow. Run from the repo root: python3 branding/make_bootsplash.py
 """
 import os
-import subprocess
 
 from PIL import Image, ImageDraw
 
@@ -24,19 +17,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STARTUP_SRC = os.path.join(HERE, "source", "startup-video.mp4")
 BRANDING = os.path.join(HERE, "..", "build_files", "branding")
 OUT = os.path.join(HERE, "..", "build_files", "branding", "plymouth")
-
-
-def startup_video():
-    start = 1.0
-    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
-                                STARTUP_SRC], capture_output=True, text=True, check=True).stdout) - start
-    subprocess.run([
-        "ffmpeg", "-loglevel", "error", "-y", "-ss", f"{start}", "-t", f"{dur:.3f}", "-i", STARTUP_SRC,
-        "-vf", f"fade=t=in:st=0:d=0.25,fade=t=out:st={dur - 0.4:.2f}:d=0.4",
-        "-af", f"afade=t=in:st=0:d=0.15,afade=t=out:st={dur - 0.5:.2f}:d=0.5",
-        "-c:v", "libvpx", "-b:v", "5M", "-crf", "6", "-pix_fmt", "yuv420p",
-        "-c:a", "libvorbis", "-q:a", "5", os.path.join(BRANDING, "startup.webm")], check=True)
-    print("startup video:", round(dur, 2), "s")
 
 
 def prompt_images():
@@ -66,4 +46,3 @@ def prompt_images():
 
 if __name__ == "__main__":
     prompt_images()
-    startup_video()
