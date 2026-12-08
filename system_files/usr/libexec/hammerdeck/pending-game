@@ -16,7 +16,13 @@ echo "--- $(date '+%F %T') pending-game $id ${short:-}"
 [[ "$id" =~ ^[0-9]+$ && "${short:-$id}" =~ ^[0-9]+$ ]] || exit 1
 short="${short:-$id}"
 
-game_running() { pgrep -f "reaper SteamLaunch AppId=($id|$short)( |$)" >/dev/null; }
+# Steam runs each game in a systemd scope named after it (app-steam-app<id>-<pid>)
+# and under its "reaper" process. Either one means the game is still going.
+game_running() {
+    systemctl --user list-units --state=active --no-legend --plain \
+        "app-steam-app${id}-*.scope" "app-steam-app${short}-*.scope" 2>/dev/null | grep -q . && return 0
+    pgrep -f "reaper SteamLaunch AppId=($id|$short)( |$)" >/dev/null
+}
 
 # wait for Steam's Game Mode UI (at most 2 minutes)
 for _ in $(seq 240); do
@@ -35,7 +41,12 @@ if [[ -z "$started" ]]; then
     echo "game $id didn't start; staying in Game Mode"
     exit 0
 fi
-while game_running; do sleep 2; done
+# Proton starts a game in stages, with short gaps in between: only count the
+# game as closed after 10 seconds in a row with nothing running.
+gone=0
+while (( gone < 5 )); do
+    sleep 2
+    if game_running; then gone=0; else gone=$((gone + 1)); fi
+done
 echo "game $id closed; back to Retro Mode"
-sleep 2
 steamosctl switch-to-desktop-mode hammerdeck-retro.desktop
