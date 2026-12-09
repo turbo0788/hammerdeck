@@ -3,7 +3,7 @@
 # RetroDECK flatpak and calls this on the host with flatpak-spawn --host.
 #
 #   es-launch <file>   the file holds "steam <game id> [<short app id>]" or one of
-#                      gamemode | desktop | reboot | poweroff
+#                      gamemode | desktop | reboot | poweroff | scrape
 #
 # On the KDE desktop (RetroDECK opened from the app menu or Steam's desktop
 # client), everything stays on the desktop: Steam games start in the desktop
@@ -21,6 +21,13 @@ exec >>"$STATE/es-launch.log" 2>&1
 echo "--- $(date '+%F %T') $*"
 
 read -r what id short < "${1:?usage: es-launch <file>}" || true
+
+# Scrape Game Art: starts the background scraper (its progress shows in the top
+# corner) and goes straight back to ES-DE.
+if [[ "$what" == scrape ]]; then
+    /usr/libexec/hammerdeck/scraper start
+    exit 0
+fi
 
 # The KDE desktop is running: ES-DE is a window on it, not the Retro Mode session.
 on_desktop() { pgrep -u "$(id -u)" -x plasmashell >/dev/null; }

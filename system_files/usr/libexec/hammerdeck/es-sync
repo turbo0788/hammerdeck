@@ -8,7 +8,7 @@ or by hand. It adds three systems of its own to ES-DE:
   nonsteam    "PC Games"        the non-Steam games in Steam's library: games from
                                 the Windows Game Installer, Heroic/Lutris games added
                                 to Steam, and so on
-  hammerdeck  "HammerDeck"      Game Mode, Desktop, Restart, Power Off
+  hammerdeck  "HammerDeck"      Game Mode, Desktop, Restart, Power Off, Scrape Game Art
 
 Each game is a small file under <RetroDECK home>/roms/<system>/ holding its Steam id;
 the name of the file is the name ES-DE shows. Artwork is linked from Steam's own
@@ -68,6 +68,7 @@ TOOLS = {  # file name -> action for es-launch
     "Desktop": "desktop",
     "Restart": "reboot",
     "Power Off": "poweroff",
+    "Scrape Game Art": "scrape",   # hammerdeck-scraper, in the background
 }
 
 

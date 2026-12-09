@@ -1,0 +1,23 @@
+[Desktop Entry]
+Name=Scrape Game Art
+GenericName=Game Art Scraper
+Comment=Get covers, screenshots, logos, videos and details for your Retro Mode games in the background
+Exec=/usr/libexec/hammerdeck/scraper start
+Icon=hammerdeck-retro-mode
+Terminal=false
+Type=Application
+Categories=Game;
+Keywords=scrape;scraper;screenscraper;art;covers;es-de;retrodeck;
+Actions=pause;resume;stop;
+
+[Desktop Action pause]
+Name=Pause Scraping
+Exec=/usr/libexec/hammerdeck/scraper pause
+
+[Desktop Action resume]
+Name=Carry On Scraping
+Exec=/usr/libexec/hammerdeck/scraper resume
+
+[Desktop Action stop]
+Name=Stop Scraping
+Exec=/usr/libexec/hammerdeck/scraper stop

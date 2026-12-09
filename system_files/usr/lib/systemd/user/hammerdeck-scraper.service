@@ -1,0 +1,12 @@
+[Unit]
+Description=HammerDeck: scrape game art for ES-DE in the background
+Documentation=file:///usr/libexec/hammerdeck/scraper
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/hammerdeck/scraper run
+Nice=10
+IOSchedulingClass=idle
+TimeoutStopSec=20

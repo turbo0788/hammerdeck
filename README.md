@@ -25,7 +25,8 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 | `system_files/usr/share/wayland-sessions/hammerdeck-retro.desktop` | The **HammerDeck Retro Mode** session |
 | `system_files/usr/share/gamescope-session-plus/sessions.d/hammerdeck-retro` | Runs Retro Mode through Bazzite's Gamemode session runner, and goes to the desktop when ES-DE quits |
 | `system_files/usr/libexec/hammerdeck/retro-session.sh` | Starts RetroDECK inside the Retro Mode session (after es-sync) |
-| `system_files/usr/libexec/hammerdeck/es-sync` | Puts the Steam library and the HammerDeck menu (Game Mode, Desktop, Restart, Power Off) into ES-DE |
+| `system_files/usr/libexec/hammerdeck/es-sync` | Puts the Steam library and the HammerDeck menu (Game Mode, Desktop, Restart, Power Off, Scrape Game Art) into ES-DE |
+| `system_files/usr/libexec/hammerdeck/scraper`, `scraper-overlay` | The **background scraper** and its progress box (see Retro Mode) |
 | `system_files/usr/share/hammerdeck/es-de/hammerdeck-es-de/` | The HammerDeck theme for ES-DE (Retro Mode's menu); `es-sync` copies it into RetroDECK |
 | `system_files/usr/lib/hammerdeck/hdappinfo.py` | Reads game details for ES-DE from Steam's own files (`appinfo.vdf` and the library cache) |
 | `system_files/usr/libexec/hammerdeck/es-splash`, `usr/share/hammerdeck/es-de/splash.svg` | HammerDeck's start-up screen for ES-DE, kept in place while RetroDECK starts |
@@ -191,6 +192,17 @@ How the launch works: ES-DE runs inside the RetroDECK flatpak, so it starts `/us
 
 How it works: Retro Mode is a `gamescope-session-plus` client, the same runner Bazzite uses for Gamemode, so screen rotation, handheld quirks and resolution behave the same. The tile runs `steamosctl switch-to-desktop-mode hammerdeck-retro.desktop`, the same command Steam's "Switch to Desktop" uses with a different session. The Retro Mode artwork comes from `python3 branding/make_steam_art.py` (output in `build_files/branding/steam/`).
 
+**Background scraper (game art without the waiting):** ES-DE's own scraper takes over the whole screen until it's done. HammerDeck has its own that works in the background, like Batocera's: a small box in the top-right corner shows the system, the game and a progress bar on top of ES-DE, and you keep browsing and playing (the box hides while a game is being played). It never takes the mouse, keyboard or controller.
+
+- **Starts by itself:** 10 minutes after login and every 3 hours it looks for games that have no cover or screenshot yet (new ROMs, for example) and scrapes just those. Or start it now: **Scrape Game Art** in the app menu, or in Retro Mode's HammerDeck menu.
+- **Pause / stop:** on the desktop, the scraper also shows in the system tray's progress (Pause and Cancel buttons); the app-menu entry has Pause, Carry On and Stop (right-click). Stopped by you, it waits until the next day before starting by itself again.
+- **Uses your ScreenScraper account from ES-DE** (Main menu → Scraper → Account settings: sign in once there). It's read when the scraper runs; nothing else stores it.
+- **What it gets:** name, description, release date, developer, publisher, genre, players and rating, plus cover, screenshot, logo (ES-DE's "marquee") and video, about 5 ScreenScraper requests per game. ScreenScraper allows 20,000 a day for a free account; when that's used up, the box says so and it carries on the next day by itself.
+- **Never overwrites:** pictures ES-DE already has are kept, and details are only filled in where a game has none (your names, favourites and play counts stay). New pictures show in ES-DE straight away; new details are written to ES-DE's game lists when ES-DE isn't running, and ES-DE shows them the next time it starts.
+- Games ScreenScraper doesn't know are skipped for 30 days.
+
+How it works: `scraper run` (the user service `hammerdeck-scraper.service`, started by `hammerdeck-scraper.timer`) finds games with no art in `downloaded_media`, has [Skyscraper](https://github.com/Gemba/skyscraper) (built into the image by the `Containerfile`) fetch them from ScreenScraper, generates ES-DE files into a temporary folder and moves the pictures into ES-DE's folders, then clears Skyscraper's own copies so videos don't take the space twice. Progress is in `~/.local/state/hammerdeck/scraper.json`, the log in `~/.local/share/hammerdeck/scraper/last-run.log`. `scraper-overlay` draws the box: a layer-shell window on the KDE desktop (started from `/etc/xdg/autostart`), and a Gamescope overlay window (`GAMESCOPE_EXTERNAL_OVERLAY`) in Retro Mode (started by `retro-session.sh`).
+
 ## Windows games
 
 **Double-click a Windows game's setup `.exe` (or `.msi`) in the desktop**, or pick the **Install Windows Game** tile in Steam and choose the file (it opens in `~/Downloads`). HammerDeck asks what to do:
@@ -291,6 +303,8 @@ How it works: the window (`hammerdeck-update`, GTK 4/libadwaita) starts `hammerd
 - [x] **Phase 4:** branding: name, logo, wallpaper, boot splash, Steam boot/sleep videos, terminal banner
 - [x] **Phase 5:** standalone: HammerDeck installer ISO (USB stick) and the HammerDeck Update app
   - [ ] Test the installer ISO on real hardware
+- [x] Background game-art scraper with a corner progress box (Batocera-style)
+  - [ ] Check the progress box inside the Retro Mode session (Gamescope)
 
 ## Known limits
 

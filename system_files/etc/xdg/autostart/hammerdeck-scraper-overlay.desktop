@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HammerDeck scraper progress
+Comment=Shows the background scraper's progress in the top corner
+Exec=/usr/libexec/hammerdeck/scraper-overlay
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

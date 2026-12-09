@@ -1,0 +1,331 @@
+#!/usr/bin/python3
+"""The background scraper's progress box, in the top-right corner over everything
+(ES-DE full screen included), like Batocera's. Click-through: it never takes the
+mouse, keyboard or controller.
+
+Runs for the whole session and only shows while hammerdeck-scraper is working
+(it reads ~/.local/state/hammerdeck/scraper.json), and hides while a game
+started from ES-DE is being played:
+- KDE desktop: started by /etc/xdg/autostart/hammerdeck-scraper-overlay.desktop. A
+  layer-shell window, plus a Plasma job (the progress entry in the system tray,
+  with Pause and Stop buttons).
+- Retro Mode (Gamescope): started by retro-session.sh. An X11 window marked as a
+  Gamescope overlay (GAMESCOPE_EXTERNAL_OVERLAY, like MangoHud's), which Gamescope
+  draws on top of ES-DE.
+"""
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+
+GAMESCOPE = bool(os.environ.get("GAMESCOPE_WAYLAND_DISPLAY")) or "gamescope" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+if GAMESCOPE:
+    os.environ["GDK_BACKEND"] = "x11"
+
+import cairo  # noqa: E402
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import GLib, Gdk, Gtk, Pango, PangoCairo  # noqa: E402
+
+LAYER = False
+if not GAMESCOPE:
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell  # noqa: E402
+        LAYER = GtkLayerShell.is_supported()
+    except (ValueError, ImportError):
+        LAYER = False
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local/state")), "hammerdeck", "scraper.json")
+SCRAPER = "/usr/libexec/hammerdeck/scraper"
+W, H, MARGIN = 440, 104, 24
+RED = (1.0, 0.16, 0.16)
+SHOW_END = 9           # seconds a "done" / "limit reached" message stays
+
+
+def game_running():
+    """ES-DE has started a game (it runs as ES-DE's child process): keep the box out
+    of the way while it's played. Scraping carries on."""
+    try:
+        pids = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "es-de"],
+                              capture_output=True, text=True).stdout.split()
+        return any(subprocess.run(["pgrep", "-P", p], stdout=subprocess.DEVNULL).returncode == 0 for p in pids)
+    except OSError:
+        return False
+
+
+def read_state():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+class PlasmaJob:
+    """The scraper as a job in Plasma's notifications (tray), with Pause and Stop."""
+
+    def __init__(self):
+        self.view = None
+        try:
+            import dbus
+            import dbus.mainloop.glib
+            dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+            self.dbus = dbus
+            self.bus = dbus.SessionBus()
+        except Exception:
+            self.bus = None
+
+    def update(self, st):
+        if not self.bus:
+            return
+        dbus = self.dbus
+        try:
+            if self.view is None:
+                srv = self.bus.get_object("org.kde.JobViewServer", "/JobViewServer")
+                path = srv.requestView("hammerdeck-scraper", 3, dbus.Dictionary({}, signature="sv"),
+                                       dbus_interface="org.kde.JobViewServerV2")
+                self.view = self.bus.get_object("org.kde.JobViewServer", path)
+                for sig, what in (("suspendRequested", "pause"), ("resumeRequested", "resume"),
+                                  ("cancelRequested", "stop")):
+                    self.view.connect_to_signal(sig, lambda w=what: subprocess.Popen([SCRAPER, w]),
+                                                dbus_interface="org.kde.JobViewV3")
+            total, done = int(st.get("total") or 0), int(st.get("done") or 0)
+            props = {"title": "Scraping game art",
+                     "infoMessage": st.get("system") or "Starting",
+                     "descriptionLabel1": "Game", "descriptionValue1": st.get("game") or "…",
+                     "descriptionLabel2": "Progress", "descriptionValue2": f"{done:,} of {total:,} games",
+                     "percent": dbus.UInt32(int(100 * done / total) if total else 0),
+                     "totalAmount_items": dbus.UInt64(total), "processedAmount_items": dbus.UInt64(done),
+                     "suspended": st.get("state") == "paused"}
+            self.view.update(dbus.Dictionary(props, signature="sv"), dbus_interface="org.kde.JobViewV3")
+        except Exception:
+            self.view = None
+
+    def finish(self, message=""):
+        if not self.view:
+            return
+        try:
+            self.view.terminate(self.dbus.UInt32(0), message, self.dbus.Dictionary({}, signature="sv"),
+                                dbus_interface="org.kde.JobViewV3")
+        except Exception:
+            pass
+        self.view = None
+
+
+class Overlay(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.POPUP if GAMESCOPE else Gtk.WindowType.TOPLEVEL)
+        self.set_app_paintable(True)
+        visual = self.get_screen().get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+        self.set_decorated(False)
+        self.set_accept_focus(False)
+        self.set_keep_above(True)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_title("HammerDeck scraper")
+        self.area = Gtk.DrawingArea()
+        self.area.connect("draw", self.on_draw)
+        self.add(self.area)
+        self.connect("realize", self.on_realize)
+        if GAMESCOPE:
+            # Full-screen, transparent: Gamescope composites external overlays over
+            # the whole screen; the box is drawn in its top-right corner.
+            geo = Gdk.Display.get_default().get_monitor(0).get_geometry()
+            self.sw, self.sh = geo.width, geo.height
+            self.area.set_size_request(self.sw, self.sh)
+            self.move(0, 0)
+        else:
+            self.sw = W + 2 * 12
+            self.area.set_size_request(W + 24, H + 24)
+            if LAYER:
+                GtkLayerShell.init_for_window(self)
+                GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+                GtkLayerShell.set_namespace(self, "hammerdeck-scraper")
+                GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+                GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
+                GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, MARGIN - 12)
+                GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, MARGIN - 12)
+                GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
+                GtkLayerShell.set_exclusive_zone(self, -1)
+        self.st = {}
+        self.spin = 0.0
+        self.end_until = 0
+        self.started = time.time()
+        self.last_state = None
+        self.in_game = False
+        self.job = None if GAMESCOPE else PlasmaJob()
+        GLib.timeout_add(500, self.poll)
+        GLib.timeout_add(50, self.tick)
+
+    def on_realize(self, *_):
+        win = self.get_window()
+        win.input_shape_combine_region(cairo.Region(), 0, 0)   # click-through
+        if GAMESCOPE:
+            try:
+                from Xlib import display, Xatom
+                d = display.Display()
+                w = d.create_resource_object("window", win.get_xid())
+                w.change_property(d.intern_atom("GAMESCOPE_EXTERNAL_OVERLAY"), Xatom.CARDINAL, 32, [1])
+                d.sync()
+            except Exception as e:
+                print("hammerdeck scraper overlay: gamescope overlay atom:", e, file=sys.stderr)
+
+    # ------------------------------------------------------------ state
+    def poll(self):
+        st = read_state()
+        s = st.get("state")
+        fresh = float(st.get("time") or 0) > self.started - 5
+        if s in ("scraping", "paused"):
+            self.st = st
+            self.end_until = 0
+            if self.job:
+                self.job.update(st)
+        elif s != self.last_state and self.last_state in ("scraping", "paused") or (
+                s in ("done", "quota", "no-account") and s != self.last_state and fresh
+                and time.time() - float(st.get("time") or 0) < SHOW_END):
+            self.st = st
+            self.end_until = time.time() + SHOW_END
+            if self.job:
+                self.job.finish(st.get("message") or "")
+        self.last_state = s
+        want = s in ("scraping", "paused") or time.time() < self.end_until
+        if want and int(time.time() * 2) % 4 == 0:   # every 2 s
+            self.in_game = game_running()
+        want = want and not self.in_game
+        if want and not self.get_visible():
+            self.show_all()
+        elif not want and self.get_visible():
+            self.hide()
+        self.area.queue_draw()
+        return True
+
+    def tick(self):
+        if self.get_visible() and self.st.get("state") == "scraping":
+            self.spin = (self.spin + 0.12) % (2 * math.pi)
+            self.area.queue_draw()
+        return True
+
+    # ------------------------------------------------------------ drawing
+    def on_draw(self, _w, cr):
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        if GAMESCOPE:
+            x, y = self.sw - W - MARGIN, MARGIN
+        else:
+            x, y = 12, 12
+        st = self.st
+        s = st.get("state")
+        total, done = int(st.get("total") or 0), int(st.get("done") or 0)
+
+        # glow + panel
+        for i, a in ((10, 0.05), (6, 0.08), (3, 0.14)):
+            self.rounded(cr, x - i, y - i, W + 2 * i, H + 2 * i, 14 + i)
+            cr.set_source_rgba(*RED, a)
+            cr.fill()
+        self.rounded(cr, x, y, W, H, 14)
+        cr.set_source_rgba(0.07, 0.07, 0.08, 0.94)
+        cr.fill_preserve()
+        cr.set_source_rgba(*RED, 0.9)
+        cr.set_line_width(1.6)
+        cr.stroke()
+
+        # spinner / status dot
+        cx, cy = x + 30, y + 34
+        if s == "scraping":
+            cr.set_line_width(3.2)
+            cr.set_source_rgba(*RED, 0.25)
+            cr.arc(cx, cy, 11, 0, 2 * math.pi)
+            cr.stroke()
+            cr.set_source_rgba(*RED, 1)
+            cr.arc(cx, cy, 11, self.spin, self.spin + 1.9)
+            cr.stroke()
+        else:
+            cr.set_source_rgba(*(RED if s != "done" else (0.3, 0.9, 0.45)), 1)
+            if s == "paused":
+                cr.rectangle(cx - 6, cy - 8, 4, 16)
+                cr.rectangle(cx + 2, cy - 8, 4, 16)
+            else:
+                cr.arc(cx, cy, 7, 0, 2 * math.pi)
+            cr.fill()
+
+        title = {"scraping": "SCRAPING GAME ART", "paused": "SCRAPING PAUSED", "done": "SCRAPING DONE",
+                 "quota": "DAILY LIMIT REACHED", "no-account": "SCRAPER NEEDS AN ACCOUNT",
+                 "stopped": "SCRAPING STOPPED", "error": "SCRAPER PROBLEM"}.get(s, "SCRAPING GAME ART")
+        self.text(cr, title, x + 54, y + 14, W - 70, "Sans Bold 11", (1, 0.30, 0.30), spacing=1.5)
+        if s in ("scraping", "paused"):
+            line = st.get("system") or "Starting…"
+            if st.get("game"):
+                line += "  ·  " + st["game"]
+            self.text(cr, line, x + 54, y + 36, W - 70, "Sans 10.5", (0.92, 0.92, 0.94))
+            # bar
+            bx, by, bw, bh = x + 18, y + 70, W - 36 - 96, 8
+            self.rounded(cr, bx, by, bw, bh, 4)
+            cr.set_source_rgba(1, 1, 1, 0.10)
+            cr.fill()
+            frac = done / total if total else 0
+            if frac > 0:
+                self.rounded(cr, bx, by, max(bh, bw * frac), bh, 4)
+                cr.set_source_rgba(*RED, 1)
+                cr.fill()
+            self.text(cr, f"{done:,} / {total:,}", bx + bw + 10, by - 6, 86, "Sans Bold 10", (0.85, 0.85, 0.88))
+        else:
+            self.text(cr, st.get("message") or "", x + 54, y + 36, W - 70, "Sans 10", (0.92, 0.92, 0.94), lines=3)
+        return False
+
+    @staticmethod
+    def rounded(cr, x, y, w, h, r):
+        cr.new_sub_path()
+        cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+        cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+        cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+        cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+
+    @staticmethod
+    def text(cr, s, x, y, w, font, rgb, spacing=0, lines=1):
+        layout = PangoCairo.create_layout(cr)
+        layout.set_font_description(Pango.FontDescription.from_string(font))
+        layout.set_width(int(w * Pango.SCALE))
+        if lines == 1:
+            layout.set_ellipsize(Pango.EllipsizeMode.END)
+        else:
+            layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+            layout.set_height(-lines)
+            layout.set_ellipsize(Pango.EllipsizeMode.END)
+        if spacing:
+            attrs = Pango.AttrList()
+            attrs.insert(Pango.attr_letter_spacing_new(int(spacing * Pango.SCALE)))
+            layout.set_attributes(attrs)
+        layout.set_text(s, -1)
+        cr.move_to(x, y)
+        cr.set_source_rgb(*rgb)
+        PangoCairo.show_layout(cr, layout)
+
+
+def main():
+    # One per session
+    lock = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "hammerdeck-scraper-overlay.lock")
+    import fcntl
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
+    Overlay()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

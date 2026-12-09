@@ -26,6 +26,9 @@ systemctl --global enable hammerdeck-user-setup.service
 # background (system-update, through uupd) and are used after a restart
 systemctl enable hammerdeck-update-check.timer
 systemctl --global enable hammerdeck-update-notify.path hammerdeck-update-notify.service
+# Background game-art scraper for Retro Mode (Skyscraper, built in the Containerfile):
+# looks for games without art 10 minutes after login and every 3 hours
+systemctl --global enable hammerdeck-scraper.timer
 # Bazzite's own updater app does the same job; keep one "update" app in the menu
 if [[ -f /usr/share/applications/io.github.rfrench3.bazzite-updater.desktop ]]; then
     echo "NoDisplay=true" >> /usr/share/applications/io.github.rfrench3.bazzite-updater.desktop

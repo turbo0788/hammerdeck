@@ -1,0 +1,12 @@
+[Unit]
+Description=HammerDeck: look for games without art now and then
+
+[Timer]
+# 10 minutes after login, then every 3 hours (after ScreenScraper's daily limit
+# was reached, runs do nothing until the next day)
+OnStartupSec=10min
+OnUnitInactiveSec=3h
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

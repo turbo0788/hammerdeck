@@ -24,4 +24,8 @@ fi
 # every start, so es-splash keeps ours in place while it starts up).
 /usr/libexec/hammerdeck/es-splash --guard 20 &
 
+# The background scraper's progress box (shows only while it's scraping), drawn by
+# Gamescope over ES-DE
+/usr/libexec/hammerdeck/scraper-overlay &
+
 exec flatpak run net.retrodeck.retrodeck

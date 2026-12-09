@@ -1,0 +1,592 @@
+#!/usr/bin/python3
+"""HammerDeck background scraper: game art and details for ES-DE, while you keep playing.
+
+ES-DE's own scraper takes over the whole screen until it's done. This one runs in
+the background (hammerdeck-scraper.service, a user service) and shows its progress
+in a small box in the top corner (scraper-overlay), like Batocera does.
+
+    scraper run       scrape every game that has no art yet (what the service runs)
+    scraper start     start the service now (the "Scrape Game Art" app-menu entry)
+    scraper pause     pause / carry on (the overlay's Plasma job has buttons too)
+    scraper resume
+    scraper stop      stop; automatic runs carry on tomorrow
+    scraper status    print the state
+
+How it works
+- Uses Skyscraper (built into the image) with ScreenScraper and the ScreenScraper
+  account saved in ES-DE (Other settings -> Scraper -> Account). No account, no run.
+- A game "needs art" when ES-DE has no cover and no screenshot for it in
+  downloaded_media. Games ScreenScraper doesn't know are skipped for 30 days.
+- Fetches: details (name, description, date, developer, publisher, genre, players,
+  rating), cover, screenshot, logo (ES-DE's "marquee") and video. About 5
+  ScreenScraper requests per game; when the daily limit is reached it stops and
+  carries on the next day by itself (hammerdeck-scraper.timer).
+- Never overwrites anything: pictures ES-DE already has stay, and details are only
+  filled in where a game has none. Pictures show in ES-DE straight away; new
+  details are added to ES-DE's game lists when ES-DE isn't running (ES-DE reads
+  them at start-up).
+
+State for the overlay: ~/.local/state/hammerdeck/scraper.json
+Skyscraper's data and cache: ~/.skyscraper (its own default)
+"""
+import datetime
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+HOME = os.path.expanduser("~")
+
+
+def rd_paths():
+    """RetroDECK's ROM, media and game-list folders (its first-time setup can move them)."""
+    p = {}
+    try:
+        with open(os.path.join(HOME, ".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json")) as f:
+            p = json.load(f).get("paths", {})
+    except (OSError, ValueError):
+        pass
+    home = p.get("rd_home_path") or os.path.join(HOME, "retrodeck")
+    return (p.get("roms_path") or os.path.join(home, "roms"),
+            p.get("downloaded_media_path") or os.path.join(home, "ES-DE/downloaded_media"),
+            os.path.join(home, "ES-DE/gamelists"))
+
+
+ROMS, MEDIA, GAMELISTS = rd_paths()
+ES_SETTINGS = os.path.join(HOME, ".var/app/net.retrodeck.retrodeck/config/ES-DE/settings/es_settings.xml")
+STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local/state")), "hammerdeck")
+STATE = os.path.join(STATE_DIR, "scraper.json")
+CONTROL = os.path.join(STATE_DIR, "scraper-control")
+DATA = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local/share")), "hammerdeck", "scraper")
+NOTFOUND = os.path.join(DATA, "not-found.json")
+SAVED = os.path.join(DATA, "gamelists")          # everything Skyscraper found, per system
+SKYSCRAPER = shutil.which("Skyscraper") or "/usr/bin/Skyscraper"
+PEAS = ["/usr/share/skyscraper/peas.json", os.path.join(HOME, ".skyscraper/peas.json"),
+        os.path.join(os.path.dirname(os.path.dirname(SKYSCRAPER)), "share/skyscraper/peas.json")]
+RETRY_DAYS = 30
+
+# ES-DE system -> Skyscraper platform, where the names differ
+PLATFORM = {
+    "genesis": "megadrive", "megadrivejp": "megadrive", "sfc": "snes", "snesna": "snes",
+    "satellaview": "snes", "sufami": "snes", "famicom": "nes", "tg16": "pcengine",
+    "tg-cd": "pcenginecd", "pcenginecd": "pcenginecd", "megacd": "segacd", "megacdjp": "segacd",
+    "sega32xjp": "sega32x", "sega32xna": "sega32x", "saturnjp": "saturn",
+    "neogeocdjp": "neogeocd", "gc": "gamecube", "n3ds": "3ds", "sg-1000": "sg-1000",
+    "fbneo": "fba", "mame": "arcade", "cps1": "arcade", "cps2": "arcade", "cps3": "arcade",
+}
+SKIP = {"steam", "nonsteam", "hammerdeck", "desktop", "ports", "portmaster", "windows",
+        "pc", "kodi", "android", "switch", "ps3", "ps4", "wiiu", "xbox", "xbox360"}
+# ES-DE media folder <- Skyscraper media folder
+MEDIA_MAP = {"covers": "covers", "screenshots": "screenshots", "wheels": "marquees", "videos": "videos"}
+FIELDS = ["name", "desc", "rating", "releasedate", "developer", "publisher", "genre", "players"]
+
+ARTWORK_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<artwork>
+  <output type="cover" resource="cover"/>
+  <output type="screenshot" resource="screenshot"/>
+  <output type="wheel" resource="wheel"/>
+</artwork>
+"""
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+# ------------------------------------------------------------------ state
+def read_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def state(**kw):
+    st = read_json(STATE, {})
+    st.update(kw)
+    st["time"] = time.time()
+    write_json(STATE, st)
+    return st
+
+
+def paris_day():
+    """ScreenScraper's daily limit resets at midnight in France."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d")
+    except Exception:
+        return datetime.datetime.utcnow().strftime("%Y-%m-%d")
+
+
+# ------------------------------------------------------------------ setup
+def account():
+    """ScreenScraper user and password from ES-DE's settings (read at run time)."""
+    try:
+        text = open(ES_SETTINGS, encoding="utf-8").read()
+    except OSError:
+        return None
+    vals = {}
+    for key in ("ScraperUsernameScreenScraper", "ScraperPasswordScreenScraper"):
+        m = re.search(r'name="%s" value="([^"]*)"' % key, text)
+        vals[key] = ET.fromstring(f'<v a="{m.group(1)}"/>').get("a") if m else ""
+    if vals["ScraperUsernameScreenScraper"] and vals["ScraperPasswordScreenScraper"]:
+        return vals["ScraperUsernameScreenScraper"], vals["ScraperPasswordScreenScraper"]
+    return None
+
+
+def write_config(user, password):
+    os.makedirs(DATA, exist_ok=True)
+    art = os.path.join(DATA, "artwork.xml")
+    with open(art, "w") as f:
+        f.write(ARTWORK_XML)
+    cfg = os.path.join(DATA, "config.ini")
+    fd = os.open(cfg, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(f"""[main]
+frontend="esde"
+artworkXml="{art}"
+unattend="true"
+videos="true"
+cacheMarquees="false"
+cacheTextures="false"
+cacheResize="false"
+threads="4"
+verbosity="1"
+lang="en"
+subdirs="true"
+brackets="false"
+theInFront="true"
+spaceCheck="false"
+
+[screenscraper]
+userCreds="{user}:{password}"
+""")
+    return cfg
+
+
+def platforms():
+    for p in PEAS:
+        d = read_json(p, None)
+        if d:
+            return set(d)
+    return set()
+
+
+def extensions(system):
+    """Extensions ES-DE accepts for a system (from its systeminfo.txt)."""
+    try:
+        text = open(os.path.join(ROMS, system, "systeminfo.txt"), encoding="utf-8").read()
+        line = text.split("Supported file extensions:", 1)[1].strip().splitlines()[0]
+        return {e.lower() for e in line.split() if e.startswith(".")}
+    except (OSError, IndexError):
+        return set()
+
+
+def has_art(system, rel):
+    stem = os.path.splitext(rel)[0]
+    for kind in ("covers", "screenshots", "miximages"):
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            if os.path.exists(os.path.join(MEDIA, system, kind, stem + ext)):
+                return True
+    return False
+
+
+def todo_list():
+    """[(system, platform, [relative rom paths])] of games without art."""
+    known = platforms()
+    notfound = read_json(NOTFOUND, {})
+    cutoff = time.time() - RETRY_DAYS * 86400
+    out = []
+    if not os.path.isdir(ROMS):
+        return out
+    for system in sorted(os.listdir(ROMS)):
+        root = os.path.join(ROMS, system)
+        if system in SKIP or not os.path.isdir(root) or os.path.islink(root):
+            continue
+        plat = PLATFORM.get(system, system)
+        if plat not in known:
+            continue
+        exts = extensions(system)
+        if not exts:
+            continue
+        games = []
+        for dirpath, dirnames, files in os.walk(root):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+            for fn in files:
+                if fn.startswith(".") or os.path.splitext(fn)[1].lower() not in exts:
+                    continue
+                rel = os.path.relpath(os.path.join(dirpath, fn), root)
+                if has_art(system, rel):
+                    continue
+                if notfound.get(f"{system}/{rel}", 0) > cutoff:
+                    continue
+                games.append(rel)
+        if games:
+            out.append((system, plat, sorted(games)))
+    return out
+
+
+def esde_running():
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "es-de"],
+                          stdout=subprocess.DEVNULL).returncode == 0
+
+
+# ------------------------------------------------------------------ gamelists
+def read_gamelist(path):
+    """(list of top-level elements, the <gameList> element). ES-DE files can have an
+    <alternativeEmulator> element next to <gameList>, so they're parsed wrapped."""
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        return [], None
+    text = re.sub(r"^\s*<\?xml[^>]*\?>", "", text)
+    try:
+        root = ET.fromstring(f"<hdroot>{text}</hdroot>")
+    except ET.ParseError:
+        return None, None
+    tops = list(root)
+    gl = next((e for e in tops if e.tag == "gameList"), None)
+    return tops, gl
+
+
+def write_gamelist(path, tops):
+    parts = []
+    for e in tops:
+        ET.indent(e, "\t")
+        e.tail = None
+        parts.append(ET.tostring(e, encoding="unicode"))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".hammerdeck-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0"?>\n' + "\n".join(parts) + "\n")
+    os.replace(tmp, path)
+
+
+def rel_path(p, system):
+    """Gamelist <path> -> "./relative/path" as ES-DE writes it."""
+    p = p.strip()
+    root = os.path.join(ROMS, system)
+    for base in (root, os.path.realpath(root)):
+        if p.startswith(base + "/"):
+            return "./" + p[len(base) + 1:]
+    return p if p.startswith("./") else "./" + p.lstrip("/")
+
+
+def save_found(system, tmp_gamelist):
+    """Keep what Skyscraper found (merged into ES-DE's list now or later)."""
+    _, new = read_gamelist(tmp_gamelist)
+    if new is None:
+        return 0
+    path = os.path.join(SAVED, system + ".xml")
+    tops, gl = read_gamelist(path)
+    if gl is None:
+        gl = ET.Element("gameList")
+        tops = [gl]
+    have = {g.findtext("path"): g for g in gl.findall("game")}
+    n = 0
+    for g in new.findall("game"):
+        p = rel_path(g.findtext("path") or "", system)
+        keep = ET.Element("game")
+        ET.SubElement(keep, "path").text = p
+        for f in FIELDS:
+            v = (g.findtext(f) or "").strip()
+            if v:
+                ET.SubElement(keep, f).text = v
+        if len(keep) > 1:
+            if p in have:
+                gl.remove(have[p])
+            gl.append(keep)
+            n += 1
+    write_gamelist(path, tops)
+    return n
+
+
+def merge_saved():
+    """Fill in details from what was scraped into ES-DE's game lists, only where a
+    game has none. Only while ES-DE isn't running (it rewrites the lists on exit)."""
+    if esde_running() or not os.path.isdir(SAVED):
+        return
+    for fn in os.listdir(SAVED):
+        if not fn.endswith(".xml"):
+            continue
+        system = fn[:-4]
+        _, found = read_gamelist(os.path.join(SAVED, fn))
+        if found is None:
+            continue
+        dest = os.path.join(GAMELISTS, system, "gamelist.xml")
+        tops, gl = read_gamelist(dest)
+        if tops is None:
+            continue  # unreadable: leave it alone
+        if gl is None:
+            gl = ET.Element("gameList")
+            tops = tops + [gl]
+        have = {(g.findtext("path") or "").strip(): g for g in gl.findall("game")}
+        changed = False
+        for g in found.findall("game"):
+            p = g.findtext("path")
+            cur = have.get(p)
+            if cur is None:
+                cur = ET.SubElement(gl, "game")
+                ET.SubElement(cur, "path").text = p
+                have[p] = cur
+            for f in FIELDS:
+                v = g.findtext(f)
+                if not v:
+                    continue
+                el = cur.find(f)
+                if el is None:
+                    ET.SubElement(cur, f).text = v
+                    changed = True
+                elif not (el.text or "").strip():
+                    el.text = v
+                    changed = True
+        if changed:
+            write_gamelist(dest, tops)
+
+
+def move_media(system, tmp_media):
+    """Skyscraper's pictures -> ES-DE's downloaded_media, never replacing one."""
+    moved = set()
+    for src_kind, dst_kind in MEDIA_MAP.items():
+        base = os.path.join(tmp_media, src_kind)
+        for dirpath, _, files in os.walk(base):
+            for fn in files:
+                src = os.path.join(dirpath, fn)
+                rel = os.path.relpath(src, base)
+                stem = os.path.splitext(rel)[0]
+                dst_dir = os.path.join(MEDIA, system, dst_kind, os.path.dirname(rel))
+                if any(os.path.exists(os.path.join(MEDIA, system, dst_kind, stem + e))
+                       for e in (".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mkv", ".avi", ".webm")):
+                    continue
+                os.makedirs(dst_dir, exist_ok=True)
+                shutil.move(src, os.path.join(dst_dir, fn))
+                moved.add(stem)
+    return moved
+
+
+# ------------------------------------------------------------------ running
+class Runner:
+    def __init__(self):
+        self.child = None
+        self.paused = False
+        self.stopping = False
+        signal.signal(signal.SIGTERM, self.on_term)
+        signal.signal(signal.SIGINT, self.on_term)
+
+    def on_term(self, *_):
+        self.stopping = True
+        if self.child and self.child.poll() is None:
+            try:
+                self.child.send_signal(signal.SIGCONT)
+                self.child.terminate()
+            except OSError:
+                pass
+
+    def control(self):
+        """Pause / resume asked for by the overlay or 'scraper pause'."""
+        try:
+            want = open(CONTROL).read().strip()
+        except OSError:
+            want = ""
+        if want == "pause" and not self.paused and self.child:
+            self.child.send_signal(signal.SIGSTOP)
+            self.paused = True
+            state(state="paused")
+        elif want != "pause" and self.paused and self.child:
+            self.child.send_signal(signal.SIGCONT)
+            self.paused = False
+            state(state="scraping")
+
+    def skyscraper(self, args, on_line):
+        cmd = [SKYSCRAPER] + args
+        self.child = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      stdin=subprocess.DEVNULL, env=dict(os.environ, NO_COLOR="1", TERM="dumb"))
+        fd = self.child.stdout.fileno()
+        buf = b""
+        with open(os.path.join(DATA, "last-run.log"), "a") as log:
+            while True:
+                self.control()
+                ready, _, _ = select.select([fd], [], [], 0.3)
+                chunk = os.read(fd, 65536) if ready else b""
+                if chunk:
+                    buf += chunk
+                    *lines, buf = buf.split(b"\n")
+                    for raw in lines:
+                        line = ANSI.sub("", raw.decode("utf-8", "replace")).rstrip("\r")
+                        if "usercreds" not in line.lower():
+                            log.write(line + "\n")
+                        on_line(line)
+                    log.flush()
+                elif ready:
+                    break   # end of output: Skyscraper has finished
+        self.child.wait()
+        rc = self.child.returncode
+        self.child = None
+        return rc
+
+    def run(self):
+        os.makedirs(DATA, exist_ok=True)
+        open(os.path.join(DATA, "last-run.log"), "w").close()
+        try:
+            manual = open(CONTROL).read().strip() == "start"   # Scrape Game Art
+        except OSError:
+            manual = False
+        try:
+            os.remove(CONTROL)
+        except OSError:
+            pass
+        st = read_json(STATE, {})
+        if not manual and st.get("quota_day") == paris_day():
+            return 0   # limit reached today; the timer tries again later
+        if not manual and st.get("stopped_day") == paris_day():
+            return 0   # stopped by the user today
+        merge_saved()
+        acc = account()
+        if not acc:
+            state(state="no-account", message="Sign in to ScreenScraper in ES-DE first: "
+                  "Main menu, Scraper, Account settings.")
+            return 0
+        if not os.path.exists(SKYSCRAPER):
+            state(state="error", message="Skyscraper isn't installed.")
+            return 1
+        cfg = write_config(*acc)
+        work = todo_list()
+        total = sum(len(g) for _, _, g in work)
+        if not total:
+            state(state="idle", done=0, total=0, system="", game="", message="")
+            return 0
+        names = system_names()
+        state(state="scraping", done=0, total=total, found=0, system="", game="",
+              message="", started=time.time(), quota_day="", stopped_day="")
+        done = found = 0
+        quota = False
+        for system, plat, games in work:
+            if self.stopping or quota:
+                break
+            label = names.get(system, system)
+            state(system=label, game="")
+            tmp = tempfile.mkdtemp(prefix="scrape-", dir=DATA)
+            inc = os.path.join(tmp, "games.txt")
+            root = os.path.join(ROMS, system)
+            with open(inc, "w") as f:
+                for g in games:
+                    f.write(os.path.join(root, g) + "\n")
+            base = done
+            unknown = set()   # games ScreenScraper said it doesn't know
+
+            def on_gather(line):
+                nonlocal quota
+                # e.g. "#12/1708 (T1) Pass 1 ---- Game 'Contra (USA)' found! :) ----"
+                g = re.search(r"---- Game '(.*)' (found|not found)", line)
+                if g and g.group(2) == "not found":
+                    unknown.add(g.group(1))
+                m = re.match(r"#(\d+)/(\d+)", line)
+                if m:
+                    state(done=base + int(m.group(1)), **({"game": g.group(1)} if g else {}))
+                if "request limit has been reached" in line or "Votre quota" in line:
+                    quota = True
+
+            self.skyscraper(["-c", cfg, "-p", plat, "-s", "screenscraper", "-i", root,
+                             "--includefrom", inc, "--flags", "unattend,videos"], on_gather)
+            done = base + len(games)
+            if self.stopping:
+                shutil.rmtree(tmp, ignore_errors=True)
+                break
+            # Pictures and details for what was found, from Skyscraper's cache
+            gl_dir, media_dir = os.path.join(tmp, "gamelist"), os.path.join(tmp, "media")
+            self.skyscraper(["-c", cfg, "-p", plat, "-i", root, "-g", gl_dir, "-o", media_dir,
+                             "--includefrom", inc, "--flags", "unattend,videos"], lambda l: None)
+            got = move_media(system, media_dir)
+            # The pictures and videos are in ES-DE now: drop Skyscraper's own copies
+            # (videos would otherwise take the space twice). Details stay cached.
+            for kind in ("video", "cover", "screenshot", "wheel"):
+                self.skyscraper(["-c", cfg, "-p", plat, "-i", root, "--cache", f"purge:t={kind}",
+                                 "--flags", "unattend"], lambda l: None)
+            save_found(system, os.path.join(gl_dir, "gamelist.xml"))
+            found += len(got)
+            # Games ScreenScraper doesn't know: don't ask again for a while
+            if unknown:
+                nf = read_json(NOTFOUND, {})
+                for g in games:
+                    if os.path.splitext(os.path.basename(g))[0] in unknown and not has_art(system, g):
+                        nf[f"{system}/{g}"] = time.time()
+                write_json(NOTFOUND, nf)
+            shutil.rmtree(tmp, ignore_errors=True)
+            state(done=done, found=found)
+        merge_saved()
+        if quota:
+            state(state="quota", quota_day=paris_day(), done=done, found=found,
+                  message="ScreenScraper's daily limit is reached. Scraping carries on tomorrow by itself.")
+        elif self.stopping:
+            try:
+                by_user = open(CONTROL).read().strip() == "stop"
+            except OSError:
+                by_user = False
+            # Stopped by the user: no automatic runs until tomorrow. Stopped by a
+            # log-out or shutdown: carry on next time.
+            state(state="stopped", stopped_day=paris_day() if by_user else "", found=found,
+                  message="Stopped. It carries on tomorrow, or now with Scrape Game Art." if by_user else "")
+        else:
+            state(state="done", done=total, found=found, system="", game="",
+                  message=f"Art found for {found:,} of {total:,} games.")
+        return 0
+
+
+def system_names():
+    """ES-DE system -> full name (from systeminfo.txt), for the overlay."""
+    out = {}
+    try:
+        for system in os.listdir(ROMS):
+            try:
+                text = open(os.path.join(ROMS, system, "systeminfo.txt"), encoding="utf-8").read()
+                full = text.split("Full system name:", 1)[1].strip().splitlines()[0].strip()
+                out[system] = re.sub(r"\s*\(.*?\)\s*$", "", full) or system
+            except (OSError, IndexError):
+                pass
+    except OSError:
+        pass
+    return out
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if what == "run":
+        return Runner().run()
+    if what == "start":
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(CONTROL, "w") as f:
+            f.write("start\n")
+        return subprocess.run(["systemctl", "--user", "start", "--no-block",
+                               "hammerdeck-scraper.service"]).returncode
+    if what in ("pause", "resume"):
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(CONTROL, "w") as f:
+            f.write(what + "\n")
+        return 0
+    if what == "stop":
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(CONTROL, "w") as f:
+            f.write("stop\n")
+        return subprocess.run(["systemctl", "--user", "stop", "hammerdeck-scraper.service"]).returncode
+    if what == "status":
+        print(json.dumps(read_json(STATE, {}), indent=1))
+        return 0
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
