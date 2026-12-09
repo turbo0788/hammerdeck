@@ -1,0 +1,321 @@
+#!/usr/bin/python3
+"""HammerDeck Update: check for and install system and app updates with a click.
+
+Shows the installed version, checks GitHub for a newer HammerDeck, lists what's new,
+installs it with a progress bar, and offers to restart. The work is done by
+/usr/libexec/hammerdeck/system-update (as root, through systemd; no password);
+this window only starts it and shows /run/hammerdeck-update/state.json.
+
+    hammerdeck-update            open the window
+    hammerdeck-update --check    open it and check right away
+    hammerdeck-update --notify   tell the user about a new update, once per update
+                                 (hammerdeck-update-notify.service, at login and when
+                                 the state changes)
+"""
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from datetime import datetime, timezone
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
+
+STATE = os.environ.get("HD_UPDATE_STATE", "/run/hammerdeck-update/state.json")  # override for testing
+REPO = "turbo0788/hammerdeck"
+APP_ID = "io.github.turbo0788.HammerDeckUpdate"
+
+
+def read_state():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def installed():
+    """(build time, image name, update waiting for a restart) from rpm-ostree."""
+    try:
+        out = subprocess.run(["rpm-ostree", "status", "--json"], capture_output=True, text=True, timeout=30).stdout
+        deps = json.loads(out)["deployments"]
+    except Exception:
+        return None, "", False
+    booted = next((d for d in deps if d.get("booted")), {})
+    pending = any(d.get("staged") for d in deps)
+    ref = booted.get("container-image-reference", "").split(":", 1)[-1]
+    return booted.get("timestamp"), ref, pending
+
+
+def nice_time(ts):
+    if not ts:
+        return "unknown"
+    d = datetime.fromtimestamp(ts)
+    return d.strftime("%B %-d, %Y at %-I:%M %p")
+
+
+def ago(ts):
+    if not ts:
+        return "never"
+    s = time.time() - ts
+    if s < 90:
+        return "just now"
+    if s < 3600:
+        return f"{int(s // 60)} minutes ago"
+    if s < 86400:
+        h = int(s // 3600)
+        return f"{h} hour{'s' if h > 1 else ''} ago"
+    return nice_time(ts)
+
+
+def whats_new(since_ts):
+    """HammerDeck changes made after the installed version was built (GitHub)."""
+    since = datetime.fromtimestamp(since_ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    url = f"https://api.github.com/repos/{REPO}/commits?sha=main&per_page=30&since={since}"
+    req = urllib.request.Request(url, headers={"User-Agent": "hammerdeck-update", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        items = json.load(r)
+    out = []
+    for c in items:
+        title = c.get("commit", {}).get("message", "").splitlines()[0].strip()
+        if title and not title.lower().startswith("merge"):
+            out.append(title)
+    return out
+
+
+def start(unit):
+    """Start one of the update services (allowed without a password by polkit)."""
+    return subprocess.run(["systemctl", "start", "--no-block", unit], capture_output=True, text=True)
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app, check_now):
+        super().__init__(application=app, title="HammerDeck Update")
+        self.set_default_size(560, 700)
+        self.news_for = None
+        self.built, self.image, _ = installed()
+
+        tv = Adw.ToolbarView()
+        tv.add_top_bar(Adw.HeaderBar())
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
+                       margin_top=12, margin_bottom=24, margin_start=24, margin_end=24)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        clamp = Adw.Clamp(maximum_size=520, child=page)
+        scroll.set_child(clamp)
+        tv.set_content(scroll)
+        self.set_content(tv)
+
+        logo = Gtk.Image.new_from_icon_name("hammerdeck-logo")
+        logo.set_pixel_size(144)
+        page.append(logo)
+        self.title = Gtk.Label(css_classes=["title-1"], wrap=True, justify=Gtk.Justification.CENTER)
+        self.sub = Gtk.Label(css_classes=["dim-label"], wrap=True, justify=Gtk.Justification.CENTER)
+        page.append(self.title)
+        page.append(self.sub)
+
+        self.bar = Gtk.ProgressBar(show_text=True, visible=False)
+        page.append(self.bar)
+
+        self.main_btn = Gtk.Button(css_classes=["suggested-action", "pill"], halign=Gtk.Align.CENTER)
+        self.main_btn.set_size_request(240, -1)
+        self.main_btn.connect("clicked", self.on_main)
+        page.append(self.main_btn)
+        self.second_btn = Gtk.Button(label="Check Again", css_classes=["flat", "pill"], halign=Gtk.Align.CENTER)
+        self.second_btn.connect("clicked", lambda *_: self.check())
+        page.append(self.second_btn)
+
+        info = Adw.PreferencesGroup(title="This computer")
+        self.row_ver = Adw.ActionRow(title="Installed version", subtitle=nice_time(self.built))
+        self.row_ver.add_css_class("property")
+        self.row_img = Adw.ActionRow(title="Edition", subtitle=self.edition())
+        self.row_img.add_css_class("property")
+        self.row_checked = Adw.ActionRow(title="Last checked", subtitle="never")
+        self.row_checked.add_css_class("property")
+        for r in (self.row_ver, self.row_img, self.row_checked):
+            info.add(r)
+        page.append(info)
+
+        self.news = Adw.PreferencesGroup(title="What's new", visible=False)
+        self.news_rows = []
+        page.append(self.news)
+
+        tips = Adw.PreferencesGroup()
+        tips.add(Adw.ActionRow(
+            title="Safe to use while it updates",
+            subtitle="The update is installed next to the running system and used after a restart. "
+                     "If anything goes wrong, the previous version can still be picked at start-up.",
+            subtitle_lines=4))
+        tips.add(Adw.ActionRow(
+            title="In Game Mode",
+            subtitle="Steam → Settings → System → Check for updates does the same thing.", subtitle_lines=3))
+        page.append(tips)
+
+        self.mode = None
+        self.refresh()
+        GLib.timeout_add(500, self.refresh)
+        st = read_state()
+        if check_now or not st or time.time() - st.get("checked", 0) > 3600:
+            if st.get("state") not in ("updating", "checking"):
+                self.check()
+
+    def edition(self):
+        if "nvidia" in self.image:
+            return "HammerDeck for NVIDIA graphics"
+        if self.image:
+            return "HammerDeck for AMD and Intel graphics"
+        return "HammerDeck"
+
+    # ---------------------------------------------------------------- actions
+    def check(self):
+        r = start("hammerdeck-update-check.service")
+        if r.returncode != 0:
+            self.toast(f"Couldn't start the update check: {r.stderr.strip()}")
+
+    def on_main(self, *_):
+        if self.mode == "available":
+            r = start("hammerdeck-update.service")
+            if r.returncode != 0:
+                self.toast(f"Couldn't start the update: {r.stderr.strip()}")
+        elif self.mode == "ready":
+            subprocess.Popen(["systemctl", "reboot"])
+        else:
+            self.check()
+
+    def toast(self, text):
+        d = Adw.AlertDialog(heading="HammerDeck Update", body=text)
+        d.add_response("ok", "OK")
+        d.present(self)
+
+    # ---------------------------------------------------------------- display
+    def refresh(self):
+        st = read_state()
+        _, _, pending = installed() if self.mode is None else (None, None, False)
+        state = st.get("state", "unknown")
+        if pending and state not in ("updating",):
+            state = "ready"
+        self.row_checked.set_subtitle(ago(st.get("checked")))
+        busy = state in ("checking", "updating")
+        self.bar.set_visible(state == "updating")
+        self.second_btn.set_visible(state in ("available", "current", "error"))
+        self.main_btn.set_sensitive(not busy)
+
+        if state == "checking":
+            self.show("Checking for updates…", "Looking for a newer HammerDeck on GitHub.", "Checking…")
+        elif state == "updating":
+            pct = int(st.get("percent") or 0)
+            self.bar.set_fraction(pct / 100)
+            self.bar.set_text(f"{pct}%")
+            self.show("Updating…", (st.get("step") or "Working") + ". You can keep using the computer.", "Updating…")
+        elif state == "available":
+            self.show("An update is available",
+                      "A newer HammerDeck is ready to download. Your apps are updated at the same time.",
+                      "Update Now")
+            self.load_news()
+        elif state == "ready":
+            self.show("Restart to finish",
+                      "The update is installed. Restart the computer to start using it.", "Restart Now")
+        elif state == "current":
+            self.show("HammerDeck is up to date", "You have the newest version.", "Check for Updates")
+            self.news.set_visible(False)
+        elif state == "error":
+            self.show("Something went wrong", st.get("message") or "The update didn't finish.", "Try Again")
+        else:
+            self.show("HammerDeck Update", "Check whether a newer HammerDeck is available.", "Check for Updates")
+        self.mode = state
+        return True
+
+    def show(self, title, sub, button):
+        self.title.set_label(title)
+        self.sub.set_label(sub)
+        self.main_btn.set_label(button)
+
+    def load_news(self):
+        if self.news_for == self.built or not self.built:
+            return
+        self.news_for = self.built
+
+        def work():
+            try:
+                items = whats_new(self.built - 600)
+            except Exception:
+                items = None
+            GLib.idle_add(self.fill_news, items)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def fill_news(self, items):
+        for r in self.news_rows:
+            self.news.remove(r)
+        self.news_rows = []
+        if items is None:
+            return False
+        if not items:
+            items = ["Latest fixes and security updates from Bazzite and Fedora"]
+        for t in items[:15]:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(t), title_lines=3)
+            self.news.add(row)
+            self.news_rows.append(row)
+        self.news.set_visible(True)
+        return False
+
+
+NOTIFIED = os.path.expanduser("~/.local/state/hammerdeck/update-notified")
+
+
+def notify():
+    """One desktop notification per new update ("Update Now" opens the window), and
+    one when an update is installed and waiting for a restart."""
+    st = read_state()
+    state = st.get("state")
+    if state == "available":
+        key = "available:" + (st.get("digest") or st.get("version") or "?")
+        title, body, action = ("HammerDeck update available",
+                               "A newer HammerDeck is ready. It installs in the background "
+                               "while you keep using the computer.", "Update Now")
+    elif state == "ready":
+        key = "ready:" + str(int(st.get("checked") or 0) // 86400)
+        title, body, action = ("Restart to finish updating",
+                               "The HammerDeck update is installed and is used after a restart.", "Restart Now")
+    else:
+        return 0
+    try:
+        with open(NOTIFIED) as f:
+            if f.read().strip() == key:
+                return 0
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(NOTIFIED), exist_ok=True)
+    with open(NOTIFIED, "w") as f:
+        f.write(key + "\n")
+    p = subprocess.run(["notify-send", "-a", "HammerDeck Update", "-i", "hammerdeck-update",
+                        "--action=go=" + action, "--action=later=Later", "--wait", title, body],
+                       capture_output=True, text=True)
+    if p.stdout.strip() == "go":
+        if state == "ready":
+            subprocess.Popen(["systemctl", "reboot"])
+        else:
+            subprocess.Popen([sys.argv[0]], start_new_session=True)
+    return 0
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.check_now = "--check" in sys.argv
+
+    def do_activate(self):
+        win = self.props.active_window or Window(self, self.check_now)
+        win.present()
+
+
+if __name__ == "__main__":
+    if "--notify" in sys.argv:
+        sys.exit(notify())
+    Adw.init()
+    sys.exit(App().run([sys.argv[0]]))

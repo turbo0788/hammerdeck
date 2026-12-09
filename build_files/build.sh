@@ -21,6 +21,15 @@ systemctl enable hammerdeck-flatpaks.timer
 # Per-user setup at login: Retro Mode ROM/BIOS folders, and the "Retro Mode",
 # "RetroDECK" and "Install Windows Game" tiles in Steam (with artwork)
 systemctl --global enable hammerdeck-user-setup.service
+# HammerDeck Update (the app in the menu): checks for a new HammerDeck every 6 hours
+# and shows a notification with an "Update Now" button; updates install in the
+# background (system-update, through uupd) and are used after a restart
+systemctl enable hammerdeck-update-check.timer
+systemctl --global enable hammerdeck-update-notify.path hammerdeck-update-notify.service
+# Bazzite's own updater app does the same job; keep one "update" app in the menu
+if [[ -f /usr/share/applications/io.github.rfrench3.bazzite-updater.desktop ]]; then
+    echo "NoDisplay=true" >> /usr/share/applications/io.github.rfrench3.bazzite-updater.desktop
+fi
 
 ### 3a. Faster boot (each one measured on the laptop with systemd-analyze)
 # systemd-nsresourced (user-namespace manager for unprivileged systemd containers;

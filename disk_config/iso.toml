@@ -1,3 +1,8 @@
+# HammerDeck installer ISO (hammerdeck). Built by .github/workflows/build-disk.yml.
+# The ISO carries the whole HammerDeck image, so installing needs no internet.
+# After installing, the system is pointed at the image on GitHub's registry, so
+# updates come from there (HammerDeck Update, Steam's system update, bootc upgrade).
+
 [customizations.installer.kickstart]
 contents = """
 %post
@@ -13,9 +18,9 @@ enable = [
   "org.fedoraproject.Anaconda.Modules.Security",
   "org.fedoraproject.Anaconda.Modules.Services",
   "org.fedoraproject.Anaconda.Modules.Users",
+  "org.fedoraproject.Anaconda.Modules.Localization",
   "org.fedoraproject.Anaconda.Modules.Timezone"
 ]
-
 disable = [
-  "org.fedoraproject.Anaconda.Modules.Subscription",
+  "org.fedoraproject.Anaconda.Modules.Subscription"
 ]

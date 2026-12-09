@@ -1,0 +1,10 @@
+[Unit]
+Description=HammerDeck: download and install the system update and app updates
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/hammerdeck/system-update apply
+SELinuxContext=system_u:unconfined_r:unconfined_t:s0
+TimeoutStartSec=3h

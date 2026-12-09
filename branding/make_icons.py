@@ -213,6 +213,20 @@ def g_portal():
     return np.clip(m, 0, 1)
 
 
+def g_update():
+    """Two arrows chasing round a circle, with a download arrow in the middle."""
+    m = canvas()
+    c, r = (500, 500), 340
+    for a0, a1 in ((200, 340), (20, 160)):
+        arc(m, c, (r, r), a0, a1)
+        a = math.radians(a1)
+        p = (c[0] + r * math.cos(a), c[1] + r * math.sin(a))
+        arrowhead(m, p, (-math.sin(a), math.cos(a)), 120)
+    line(m, [(500, 300), (500, 610)])
+    arrowhead(m, (500, 620), (0, 1), 130)
+    return np.clip(m, 0, 1)
+
+
 def g_anvil():
     """The boot screen's emblem (branding/make_bootscreen.py) as tubes: the anvil, the
     hammer striking it, and a few sparks flying off the blow."""
@@ -334,6 +348,7 @@ TILES = {   # name: (glyph, accent RGB)
     "discover":  (g_discover,  (30, 205, 165)),
     "portal":    (g_portal,    (255, 85, 120)),
     "anvil":     (g_anvil,     (255, 36, 36)),
+    "update":    (g_update,    (255, 70, 50)),
 }
 
 

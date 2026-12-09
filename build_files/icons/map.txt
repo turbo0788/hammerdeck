@@ -19,3 +19,4 @@ install    hammerdeck-windows-installer
 claude     claude-desktop com.anthropic.Claude
 claude-ubuntu hammerdeck-claude-ubuntu
 godmode    godmode hammerdeck-godmode
+update     hammerdeck-update

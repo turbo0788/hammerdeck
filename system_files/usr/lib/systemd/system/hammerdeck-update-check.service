@@ -1,0 +1,11 @@
+[Unit]
+Description=HammerDeck: check for a system update
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/usr/libexec/hammerdeck/system-update check
+# bootc needs this, like uupd.service
+SELinuxContext=system_u:unconfined_r:unconfined_t:s0

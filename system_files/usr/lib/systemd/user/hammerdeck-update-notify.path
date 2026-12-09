@@ -1,0 +1,10 @@
+[Unit]
+Description=HammerDeck: watch for system updates
+PartOf=graphical-session.target
+
+[Path]
+PathChanged=/run/hammerdeck-update/state.json
+Unit=hammerdeck-update-notify.service
+
+[Install]
+WantedBy=graphical-session.target

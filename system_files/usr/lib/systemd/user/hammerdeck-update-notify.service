@@ -1,0 +1,11 @@
+[Unit]
+Description=HammerDeck: tell the user about a system update
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/hammerdeck-update --notify
+
+[Install]
+WantedBy=graphical-session.target

@@ -36,14 +36,16 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 | `system_files/usr/libexec/hammerdeck/windows-installer` | The **Windows Game Installer** (see below) |
 | `system_files/usr/lib/hammerdeck/` | Shared Python code: adding games to Steam (`hdsteam.py`) and drawing Steam artwork (`hdart.py`) |
 | `image-template.env` | Image name, description, your GitHub username |
-| `disk_config/` | Settings for building an install ISO |
+| `disk_config/iso.toml`, `iso-nvidia.toml` | Settings for the **installer ISOs** (built by `.github/workflows/build-disk.yml`, see below) |
+| `system_files/usr/bin/hammerdeck-update` | The **HammerDeck Update** app (see Updates below) |
+| `system_files/usr/libexec/hammerdeck/system-update` | Checks for and installs updates for it, as root (started through systemd; `hammerdeck-update*.service`, `.timer`, polkit rule `hammerdeck-update.rules`) |
 
 ---
 
 ## Setup (one time)
 
 1. **Create the GitHub repo.** Make a new repo named `hammerdeck` and upload these files. Then open the **Actions** tab and enable workflows.
-2. **Set your username.** Replace `CHANGE-ME-github-username` with your GitHub username in `image-template.env` and both `disk_config/iso-*.toml` files.
+2. **Set your username.** Replace `CHANGE-ME-github-username` with your GitHub username in `image-template.env` and both `disk_config/iso*.toml` files.
 3. **Create a signing key.** The build fails without one. On any Linux machine with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), run this in the repo folder:
    ```bash
    COSIGN_PASSWORD="" cosign generate-key-pair
@@ -63,7 +65,15 @@ HammerDeck comes in two versions. Pick the one that matches the machine's graphi
 | AMD or Intel | `ghcr.io/turbo0788/hammerdeck:latest` |
 | NVIDIA (GTX 16 series or newer) | `ghcr.io/turbo0788/hammerdeck-nvidia:latest` |
 
-**Easiest: install Bazzite first, then switch to HammerDeck.**
+**Easiest: the HammerDeck installer (USB stick).** No Bazzite needed.
+1. **Build the installer.** On GitHub: Actions → **Build installer ISO** → Run workflow. Pick the image (or "both") and click Run. It takes about 30–45 minutes.
+2. **Download it.** Open the finished run; under **Artifacts**, download `HammerDeck-AMD-Intel-<date>` or `HammerDeck-NVIDIA-<date>` (a zip with the `.iso` and its checksum inside; about 8–10 GB). Artifacts are kept 30 days; build a fresh one any time.
+3. **Write it to a USB stick** (16 GB or bigger; it gets wiped) with [Fedora Media Writer](https://fedoraproject.org/workstation/download) or [balenaEtcher](https://etcher.balena.io/): pick the `.iso` and the stick.
+4. **Boot from the stick.** Plug it in, power on and open the boot menu (F12 on Dell, F11/F8/Esc on others). Pick the USB stick. If Secure Boot is on and it won't start, turn Secure Boot off in the firmware setup.
+5. **Install.** The installer asks for the language, the disk (it can wipe the whole disk, or use free space next to Windows), and your user name and password. Installing needs no internet: everything is on the stick.
+6. Restart and take the stick out. HammerDeck starts. With internet, the bundled apps install in the background over the first few minutes, and updates come from GitHub like on any HammerDeck.
+
+**Or: install Bazzite first, then switch to HammerDeck.**
 1. Install Bazzite (KDE). Pick the NVIDIA build on bazzite.gg if the machine has an NVIDIA card.
 2. Open Konsole and run the switch command for your card, with `; echo FINISHED-CODE=$?` on the end:
    ```bash
@@ -243,7 +253,22 @@ Not fixable in software: the Dell firmware's own ~8 s. In the BIOS setup (F2 at 
 
 - **Add or remove an app:** edit `flatpaks.list` and push. Machines install new apps two minutes after their next boot after updating.
 - **Add a system package:** add it to the `dnf5 install` line in `build.sh`.
-- **Updates:** machines update automatically like Bazzite does, and the image rebuilds daily.
+- **Updates:** see Updates below. The image also rebuilds daily, picking up Bazzite's and Fedora's fixes.
+
+## Updates
+
+**HammerDeck Update** (in the app menu, under System) is the one-click updater:
+
+- It shows the installed version and checks GitHub for a newer HammerDeck. If there is one, it lists **what's new** (the changes pushed to this repo since the installed version was built) and offers **Update Now**.
+- **Update Now** downloads the new HammerDeck and updates the apps (Flatpaks), with a progress bar. No password, no terminal. You can keep using the computer.
+- When it's done: **Restart Now**. The new version starts after the restart.
+- **Notifications:** every 6 hours (and 15 minutes after start-up) it checks by itself; when there's a new update you get a notification with an **Update Now** button, once per update. After an update is installed, one more reminds you to restart.
+- **In Game Mode**, Steam → Settings → System → Check for updates does the same (Bazzite's Steam updater, also uupd).
+- **Safe:** the update is installed next to the running system, not over it. If a new version has a problem, pick the previous one in the boot menu (hold Shift or press Esc at power-on, or it shows by itself after a failed start).
+
+From a terminal, `sudo bootc upgrade && systemctl reboot` still works too.
+
+How it works: the window (`hammerdeck-update`, GTK 4/libadwaita) starts `hammerdeck-update-check.service` or `hammerdeck-update.service`, which run `/usr/libexec/hammerdeck/system-update check|apply` as root. A polkit rule (`/usr/share/polkit-1/rules.d/hammerdeck-update.rules`) lets the person at the computer start just those two services without a password. `check` uses `bootc upgrade --check`; `apply` runs `uupd`, the same updater Bazzite uses, and both write their progress to `/run/hammerdeck-update/state.json`, which the window shows and `hammerdeck-update-notify` (a user service watching that file) turns into notifications. Bazzite's own "Bazzite Updater" app is hidden from the menu, since it does the same job.
 
 ---
 
@@ -264,6 +289,8 @@ Not fixable in software: the Dell firmware's own ~8 s. In the BIOS setup (F2 at 
   - [x] "Install Windows Game" tile for Gamemode; portable games; optional SteamGridDB art
   - [ ] Test with real game installers (GOG, itch.io, and the like) on hardware
 - [x] **Phase 4:** branding: name, logo, wallpaper, boot splash, Steam boot/sleep videos, terminal banner
+- [x] **Phase 5:** standalone: HammerDeck installer ISO (USB stick) and the HammerDeck Update app
+  - [ ] Test the installer ISO on real hardware
 
 ## Known limits
 
