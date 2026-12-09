@@ -151,19 +151,33 @@ HEAD_L, HEAD_T = 520, 290   # hammer head: length (along V) and thickness (along
 HANDLE = 860                # handle length from the head's middle
 
 
+def _head_shape():
+    t, k = HEAD_T / 2, 34   # k: chamfer
+    f = t + 26               # the face end flares a little
+    return [(0, -t + k), (k, -t), (HEAD_L - 120, -t), (HEAD_L - 70, -f), (HEAD_L - k, -f),
+            (HEAD_L, -f + k), (HEAD_L, f - k), (HEAD_L - k, f), (HEAD_L - 70, f), (HEAD_L - 120, t),
+            (k, t), (0, t - k)]
+
+
+def _head_origin():
+    """Where the head's top end sits, so that the head's lowest corner just touches the
+    anvil's face at STRIKE (the head is tilted, so its face meets the anvil on one
+    corner; placing the face's middle there made that corner sink into the anvil)."""
+    c = np.array(STRIKE, np.float32) - V * HEAD_L
+    low = max((c + V * a + U * b for a, b in _head_shape()), key=lambda q: q[1])
+    return c + (np.array(STRIKE, np.float32) - low)
+
+
+HEAD_O = _head_origin()
+
+
 def head_point(a, b):
     """a: 0 = top end .. HEAD_L = striking face; b: across the head, + towards the handle."""
-    c = np.array(STRIKE, np.float32) - V * HEAD_L
-    return tuple(c + V * a + U * b)
+    return tuple(HEAD_O + V * a + U * b)
 
 
 def head_outline():
-    t, k = HEAD_T / 2, 34   # k: chamfer
-    f = t + 26               # the face end flares a little
-    pts = [(0, -t + k), (k, -t), (HEAD_L - 120, -t), (HEAD_L - 70, -f), (HEAD_L - k, -f),
-           (HEAD_L, -f + k), (HEAD_L, f - k), (HEAD_L - k, f), (HEAD_L - 70, f), (HEAD_L - 120, t),
-           (k, t), (0, t - k)]
-    return [head_point(a, b) for a, b in pts]
+    return [head_point(a, b) for a, b in _head_shape()]
 
 
 def handle_outline():
