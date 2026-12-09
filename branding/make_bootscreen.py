@@ -385,32 +385,91 @@ def bar(width):
     return img
 
 
+# ---------------------------------------------------------------- compact layout
+# The boot screen is compact: a small emblem and lettering in the middle of a black
+# screen (no stone, no embers), lit by a streak of light and a flash where the
+# hammer strikes. Everything is drawn full size above and shrunk here, so lines and
+# glows keep their look.
+K_EMB = 0.40                # emblem size on the boot screen, from its full size
+EMB_C = (1920, 709)         # the emblem's middle at full size (4K design pixels)
+EMB_AT = (1920, 930)        # ...and where it goes on the boot screen
+
+
+def shrink(rgba, k):
+    h, w = rgba.shape[:2]
+    return cv2.resize(rgba, (max(1, round(w * k)), max(1, round(h * k))), interpolation=cv2.INTER_AREA)
+
+
+def compact(rgba):
+    """Crop a full-screen emblem layer and shrink it into the compact layout."""
+    img, x, y = crop(rgba)
+    small = shrink(np.asarray(img), K_EMB)
+    nx = EMB_AT[0] + (x - EMB_C[0]) * K_EMB
+    ny = EMB_AT[1] + (y - EMB_C[1]) * K_EMB
+    return Image.fromarray(small), int(round(nx)), int(round(ny))
+
+
+def centred(img, k, cy):
+    """Shrink a picture by k and centre it on the screen at height cy."""
+    small = Image.fromarray(shrink(np.asarray(img), k))
+    return small, (W - small.width) // 2, int(cy - small.height / 2)
+
+
+def strike_point():
+    x, y = place([STRIKE])[0]
+    return EMB_AT[0] + (x - EMB_C[0]) * K_EMB, EMB_AT[1] + (y - EMB_C[1]) * K_EMB
+
+
+def streak(width=2400, height=160):
+    """A horizontal streak of light: white-hot core, red halo, fading to both ends."""
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    u = (xx - width / 2) / (width / 2)
+    v = yy - height / 2
+    along = np.exp(-(u / 0.45) ** 2)
+    core = np.exp(-(v / 2.2) ** 2) * along
+    halo = np.exp(-(v / 18) ** 2) * along * 0.9 + np.exp(-(v / 55) ** 2) * np.exp(-(u / 0.25) ** 2) * 0.5
+    a = np.clip(core + halo, 0, 1)
+    col = (core[..., None] * np.array([255, 246, 236]) + halo[..., None] * RED) / np.maximum(core + halo, 1e-4)[..., None]
+    return Image.fromarray(np.dstack([col, a * 255]).astype(np.uint8))
+
+
+def black():
+    return Image.new("RGB", (64, 36), (0, 0, 0))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for f in os.listdir(OUT):
-        if f.startswith("frame-") or f in ("bg.png", "anvil.png", "neon.png", "glow.png"):
+        if f.startswith("frame-") or f in ("bg.png", "anvil.png", "neon.png", "glow.png", "ember.png"):
             os.remove(os.path.join(OUT, f))
     pos = {}
 
-    save(background(), "bg.png")
+    save(black(), "bg.png")
     body, neon, glow = anvil_layers()
     for name, arr in (("anvil", body), ("neon", neon), ("glow", glow)):
-        img, x, y = crop(arr)
+        img, x, y = compact(arr)
         save(img, f"{name}.png")
         pos[name] = (x, y)
-    for name, img_xy in (("title", neon_title("HAMMERDECK OS", 1410)),
-                         ("sub-boot", subtitle("SYSTEM INITIALIZING", 1590)),
-                         ("sub-off", subtitle("SHUTTING DOWN", 1590))):
-        img, x, y = img_xy
+    bottom = EMB_AT[1] + (BOTTOM - EMB_C[1]) * K_EMB
+    title, _, _ = neon_title("HAMMERDECK OS", 1410)
+    for name, (img, x, y) in (("title", centred(title, 0.42, bottom + 95)),
+                              ("sub-boot", centred(subtitle("SYSTEM INITIALIZING", 1590)[0], 0.55, bottom + 240)),
+                              ("sub-off", centred(subtitle("SHUTTING DOWN", 1590)[0], 0.55, bottom + 240))):
         save(img, f"{name}.png")
         pos[name] = (x, y)
     d = dot()
-    save(d, "dot.png")
-    bw = 1000
+    save(Image.fromarray(shrink(np.asarray(d), 0.55)), "dot.png")
+    bw = 560
     save(bar(bw), "bar.png")
-    pos["bar"] = ((W - bw) // 2 - 20, 1700)
-    save(blob(64, 9, np.array([255, 60, 40]), 1.0), "spark.png")
-    save(blob(28, 4, np.array([255, 90, 30]), 1.0), "ember.png")
+    pos["bar"] = ((W - bw) // 2 - 20, int(bottom + 320))
+    sx, sy = strike_point()
+    st = streak()
+    save(st, "streak.png")
+    pos["streak"] = (int(sx - st.width / 2), int(sy - st.height / 2))
+    fl = blob(420, 60, np.array([255, 70, 40]), 1.0)
+    save(fl, "flash.png")
+    pos["flash"] = (int(sx - fl.width / 2), int(sy - fl.height / 2))
+    save(blob(40, 6, np.array([255, 60, 40]), 1.0), "spark.png")
 
     # write the positions into the script (between the LAYOUT markers)
     lines = ["# BEGIN LAYOUT (written by branding/make_bootscreen.py; 3840x2160 design pixels)"]

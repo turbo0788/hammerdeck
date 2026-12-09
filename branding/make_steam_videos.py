@@ -4,10 +4,11 @@ HammerDeck Steam Game Mode videos, animated from the 4K boot screen's own layers
 (build_files/branding/plymouth/*.png, drawn by make_bootscreen.py), so Game Mode's
 start-up and sleep animations match the boot and shutdown screens.
 
-  build_files/branding/startup.webm   3840x2160, ~6.3 s: the stone fades in, the
-      anvil appears, the neon flickers on with an electric buzz, HAMMERDECK OS
-      lights up, "SYSTEM INITIALIZING" and the bar fill, then it fades out.
-  build_files/branding/suspend.webm   450x450, 1 s: the neon anvil flickers out
+  build_files/branding/startup.webm   3840x2160, ~5.2 s: on black, a streak of light
+      whooshes across, the hammer strikes the anvil with a flash and a clang, the
+      emblem's neon flickers on with an electric buzz, HAMMERDECK OS lights up,
+      "SYSTEM INITIALIZING" and the bar fill, then it fades out.
+  build_files/branding/suspend.webm   450x450, 1 s: the neon emblem flickers out
       with a power-down sound.
 
 Same timeline as build_files/plymouth/hammerdeck.script (50 ticks a second).
@@ -134,27 +135,41 @@ def flicker_buzz(buf, at_tick, level):
             place(buf, buzz(3 / TPS * 0.9, level * v), (at_tick + 3 * k) / TPS)
 
 
+def clang(d=1.6):
+    """The hammer hitting the anvil: bright inharmonic ring with a sharp attack."""
+    t = tt(d)
+    x = sum(a * np.sin(2 * math.pi * f * t) * np.exp(-t * k)
+            for f, a, k in ((523, 1.0, 3.0), (1187, 0.7, 4.5), (1930, 0.5, 6), (2876, 0.35, 8), (4110, 0.2, 11)))
+    hit = rng.standard_normal(len(t)) * np.exp(-t * 60) * 0.8
+    return (x * 0.32 + hit * 0.4) * np.clip(t / 0.002, 0, 1)
+
+
+def whoosh(d):
+    t = tt(d)
+    n = lowpass(rng.standard_normal(len(t)), 2500)
+    env = np.sin(np.pi * np.clip(t / d, 0, 1)) ** 2
+    return n * env * 0.25
+
+
 def startup_audio(dur):
     buf = np.zeros(int(dur * SR))
     t = tt(dur)
-    # low power-up swell as the stone fades in
-    swell = np.sin(2 * math.pi * (45 + 15 * t / dur) * t) * np.clip(t / 1.2, 0, 1) * 0.35
-    swell *= np.clip((dur - t) / 0.6, 0, 1)
-    buf += swell
-    flicker_buzz(buf, 60, 1.0)      # neon ignites
-    flicker_buzz(buf, 95, 0.6)      # title
+    place(buf, whoosh(8 / TPS + 0.1), 0)                 # the streak of light
+    place(buf, clang(), 8 / TPS)                         # the hammer strikes
+    flicker_buzz(buf, 8, 0.8)                            # neon ignites
+    flicker_buzz(buf, 40, 0.5)                           # lettering
     # steady neon hum once lit
-    on = (t > 90 / TPS)
-    hum = sum(np.sin(2 * math.pi * 120 * k * t) / k for k in (1, 2, 3)) * 0.06 * on
+    on = (t > 38 / TPS)
+    hum = sum(np.sin(2 * math.pi * 120 * k * t) / k for k in (1, 2, 3)) * 0.05 * on
     buf += hum * np.clip((dur - t) / 0.6, 0, 1)
     # bright rising tone while the bar fills, then a soft chime
-    a, b = 130 / TPS, 280 / TPS
+    a, b = BAR_A / TPS, BAR_B / TPS
     m = (t >= a) & (t < b)
     f = 300 + 500 * ((t - a) / (b - a)).clip(0, 1)
-    rise = np.sin(2 * math.pi * np.cumsum(f) / SR) * m * 0.08
+    rise = np.sin(2 * math.pi * np.cumsum(f) / SR) * m * 0.07
     buf += rise
     ch = tt(1.2)
-    chime = (np.sin(2 * math.pi * 880 * ch) + 0.5 * np.sin(2 * math.pi * 1320 * ch)) * np.exp(-ch * 4) * 0.35
+    chime = (np.sin(2 * math.pi * 880 * ch) + 0.5 * np.sin(2 * math.pi * 1320 * ch)) * np.exp(-ch * 4) * 0.3
     place(buf, chime, b)
     return buf
 
@@ -190,59 +205,46 @@ def encode(frames_fn, n, size, audio, out):
     print(f"{os.path.relpath(out, ROOT)}: {os.path.getsize(out) / 1e6:.1f} MB")
 
 
+BAR_A, BAR_B = 85, 225          # ticks: the bar fills
+
+
 def main():
     L = layout()
-    bg = np.asarray(Image.open(os.path.join(LAYERS, "bg.png")).convert("RGB").resize((W, H), Image.BICUBIC),
-                    np.float32) / 255.0
-    lay = {n: load(n + ".png") for n in ("anvil", "neon", "glow", "title", "sub-boot", "dot", "bar", "spark", "ember")}
+    lay = {n: load(n + ".png") for n in ("anvil", "neon", "glow", "title", "sub-boot", "dot", "bar", "spark",
+                                         "streak", "flash")}
     sub_w, sub_h = lay["sub-boot"].shape[1], lay["sub-boot"].shape[0]
     dot_h = lay["dot"].shape[0]
-
-    # embers: same behaviour as the script
-    NE = 28
-    ex = rng.random(NE) * W
-    ey = 1200 + rng.random(NE) * 960
-    ev = 3 + rng.random(NE) * 6
-    ep = rng.random(NE) * 6.28
-    eb = 0.4 + rng.random(NE) * 0.6
     state = {"tick": 0.0, "prog": 0.0}
 
-    END = 315                          # ticks: 6.3 s
+    END = 260                          # ticks: 5.2 s
     n_frames = int(END / TPS * FPS)
 
     def startup_frame(i):
         t = i * TPS / FPS
         dt = t - state["tick"]
         state["tick"] = t
-        fade_out = 1 - ramp(t, 285, END)
+        fade_out = 1 - ramp(t, 235, END)
         c = Canvas(W, H)
-        fade = ramp(t, 0, 40) * fade_out
-        c.px[:] = bg * fade
-        c.put(lay["anvil"], L["anvil_x"], L["anvil_y"], ramp(t, 15, 65) * fade_out)
+        c.put(lay["flash"], L["flash_x"], L["flash_y"], ramp(t, 4, 8) * (1 - ramp(t, 10, 45)))
+        c.put(lay["anvil"], L["anvil_x"], L["anvil_y"], ramp(t, 6, 24) * fade_out)
         breathe = 0.78 + 0.22 * math.sin(t / 30)
-        n = flicker(t - 60) * fade_out
+        n = flicker(t - 8) * fade_out
         c.put(lay["glow"], L["glow_x"], L["glow_y"], n * breathe * 0.9)
         c.put(lay["neon"], L["neon_x"], L["neon_y"], n)
-        c.put(lay["title"], L["title_x"], L["title_y"], flicker(t - 95) * (0.9 + 0.1 * math.sin(t / 30)) * fade_out)
-        s = ramp(t, 120, 150) * fade_out
+        c.put(lay["streak"], L["streak_x"], L["streak_y"], ramp(t, 0, 6) * (1 - ramp(t, 8, 34)))
+        c.put(lay["title"], L["title_x"], L["title_y"], flicker(t - 40) * (0.9 + 0.1 * math.sin(t / 30)) * fade_out)
+        s = ramp(t, 70, 95) * fade_out
         c.put(lay["sub-boot"], L["sub_boot_x"], L["sub_boot_y"], s)
         k = int(t // 20) % 4
         for d in range(3):
             if k > d:
-                c.put(lay["dot"], L["sub_boot_x"] + sub_w + 10 + d * 34, L["sub_boot_y"] + sub_h - dot_h, s)
+                c.put(lay["dot"], L["sub_boot_x"] + sub_w + 6 + d * 19, L["sub_boot_y"] + sub_h - dot_h, s)
         c.put(lay["bar"], L["bar_x"], L["bar_y"], s)
-        target = ramp(t, 130, 280)
+        target = ramp(t, BAR_A, BAR_B)
         state["prog"] += (target - state["prog"]) * (1 - 0.95 ** dt)
         sx = L["bar_x"] + 20 + L["bar_w"] * state["prog"] - lay["spark"].shape[1] / 2
         sy = L["bar_y"] + lay["bar"].shape[0] / 2 - lay["spark"].shape[0] / 2
         c.put(lay["spark"], sx, sy, s * (0.8 + 0.2 * math.sin(t / 4)))
-        for j in range(NE):
-            ey[j] -= ev[j] * dt
-            if ey[j] < 700:
-                ex[j], ey[j] = rng.random() * W, 2160 + rng.random() * 200
-            x = ex[j] + 40 * math.sin(ep[j] + t / 25)
-            life = min(1, (ey[j] - 700) / 1460)
-            c.put(lay["ember"], x, ey[j], fade * life * eb[j])
         return c.frame()
 
     encode(startup_frame, n_frames, (W, H), startup_audio(END / TPS), os.path.join(OUT, "startup.webm"))

@@ -1,13 +1,15 @@
 # HammerDeck boot and shutdown screen.
 #
 # Drawn for 3840x2160 as separate layers (branding/make_bootscreen.py makes them):
-# stone background, anvil, its neon lines and their glow, the title, a subtitle,
-# a progress bar and rising embers. This script fades, flickers and moves them, so
-# the whole screen is a few MB instead of a video's worth of frames. Every picture
-# is scaled once to fit the screen (and again if the screen size changes).
+# a compact emblem (hammer striking the anvil) in the middle of a black screen,
+# its neon lines and their glow, the title, a subtitle, a short progress bar, and
+# the streak of light and the flash that light it. This script fades and flickers
+# them, so the whole screen is well under 1 MB. Every picture is scaled once to fit
+# the screen (and again if the screen size changes).
 #
-# Boot: fade in, the neon lights up with a flicker, then glows gently; the bar
-# follows the real boot progress. Shutdown/restart: the same scene with
+# Boot: a streak of light flashes across the middle, the hammer strikes with a
+# flash, the emblem's neon flickers on and glows gently, the lettering lights up;
+# the bar follows the real boot progress. Shutdown/restart: the emblem with
 # "SHUTTING DOWN", then the neon flickers out and everything fades to black.
 # Also shows the disk-unlock password box and boot messages when needed.
 
@@ -15,14 +17,16 @@ Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
 
 # BEGIN LAYOUT (written by branding/make_bootscreen.py; 3840x2160 design pixels)
-L_anvil_x = 1258; L_anvil_y = 156;
-L_neon_x = 1278; L_neon_y = 151;
-L_glow_x = 1120; L_glow_y = 0;
-L_title_x = 733; L_title_y = 1261;
-L_sub_boot_x = 1469; L_sub_boot_y = 1561;
-L_sub_off_x = 1570; L_sub_off_y = 1561;
-L_bar_x = 1400; L_bar_y = 1700;
-L_bar_w = 1000;
+L_anvil_x = 1655; L_anvil_y = 709;
+L_neon_x = 1663; L_neon_y = 707;
+L_glow_x = 1600; L_glow_y = 646;
+L_title_x = 1421; L_title_y = 1181;
+L_sub_boot_x = 1673; L_sub_boot_y = 1376;
+L_sub_off_x = 1728; L_sub_off_y = 1376;
+L_bar_x = 1620; L_bar_y = 1471;
+L_streak_x = 675; L_streak_y = 824;
+L_flash_x = 1665; L_flash_y = 694;
+L_bar_w = 560;
 # END LAYOUT
 
 mode = Plymouth.GetMode();
@@ -41,7 +45,8 @@ else     { global.L_sub_x = global.L_sub_boot_x; global.L_sub_y = global.L_sub_b
 src.dot = Image("dot.png");
 src.bar = Image("bar.png");
 src.spark = Image("spark.png");
-src.ember = Image("ember.png");
+src.streak = Image("streak.png");
+src.flash = Image("flash.png");
 
 bg = Sprite();    bg.SetZ(0);
 glow = Sprite();  glow.SetZ(1);
@@ -52,8 +57,8 @@ sub = Sprite();   sub.SetZ(4);
 for (i = 0; i < 3; i++) { dots[i] = Sprite(); dots[i].SetZ(4); }
 bar = Sprite();   bar.SetZ(4);
 spark = Sprite(); spark.SetZ(5);
-NEMB = 28;
-for (i = 0; i < NEMB; i++) { emb[i] = Sprite(); emb[i].SetZ(6); }
+streak = Sprite(); streak.SetZ(6);
+flash = Sprite();  flash.SetZ(5);
 
 sw = 0; sh = 0;
 
@@ -101,30 +106,19 @@ fun relayout(w, h) {
     global.dot_img = scaled(global.src.dot);
     for (i = 0; i < 3; i++) {
         global.dots[i].SetImage(global.dot_img);
-        global.dots[i].SetX(px(global.L_sub_x + global.src.sub.GetWidth() + 10 + i * 34));
+        global.dots[i].SetX(px(global.L_sub_x + global.src.sub.GetWidth() + 6 + i * 19));
         global.dots[i].SetY(py(global.L_sub_y + global.src.sub.GetHeight() - global.src.dot.GetHeight()));
     }
     place(global.bar, global.src.bar, global.L_bar_x, global.L_bar_y);
     global.spark.SetImage(scaled(global.src.spark));
-    global.ember_img = scaled(global.src.ember);
-    for (i = 0; i < global.NEMB; i++) global.emb[i].SetImage(global.ember_img);
+    place(global.streak, global.src.streak, global.L_streak_x, global.L_streak_y);
+    place(global.flash, global.src.flash, global.L_flash_x, global.L_flash_y);
     if (global.box_img) {
         global.box_x = Window.GetX() + Math.Int((w - global.box_img.GetWidth()) / 2);
         global.box_y = Window.GetY() + Math.Int(h * 0.80);
         global.box.SetPosition(global.box_x, global.box_y, 10);
     }
 }
-
-# ---- embers: rise from the bottom, drift, fade out ----
-fun new_ember(i, anywhere) {
-    global.ex[i] = Math.Random() * 3840;
-    if (anywhere) global.ey[i] = 1200 + Math.Random() * 960;
-    else global.ey[i] = 2160 + Math.Random() * 200;
-    global.ev[i] = 3 + Math.Random() * 6;       # design pixels per tick
-    global.ep[i] = Math.Random() * 6.28;
-    global.eb[i] = 0.4 + Math.Random() * 0.6;
-}
-for (i = 0; i < NEMB; i++) new_ember(i, 1);
 
 # neon "ignition" flicker: opacity steps, 3 ticks (~60 ms) each
 flick[0] = 0;  flick[1] = 0.8; flick[2] = 0;   flick[3] = 0;  flick[4] = 1;
@@ -182,17 +176,21 @@ fun refresh_callback() {
         }
         global.bar.SetOpacity(0);
         global.spark.SetOpacity(0);
-        fade = on * out;
+        global.streak.SetOpacity(0);
+        global.flash.SetOpacity(0);
     } else {
-        fade = ramp(t, 0, 40);
-        global.bg.SetOpacity(fade);
-        global.anvil.SetOpacity(ramp(t, 15, 65));
+        # 0-6: a streak of light flashes across; 8: the hammer strikes (flash) and
+        # the neon flickers on; 40: the lettering; 70-95: subtitle and bar
+        global.bg.SetOpacity(1);
+        global.streak.SetOpacity(ramp(t, 0, 6) * (1 - ramp(t, 8, 34)));
+        global.flash.SetOpacity(ramp(t, 4, 8) * (1 - ramp(t, 10, 45)));
+        global.anvil.SetOpacity(ramp(t, 6, 24));
         breathe = 0.78 + 0.22 * Math.Sin(t / 30);
-        n = flicker(t - 60);
+        n = flicker(t - 8);
         global.neon.SetOpacity(n);
         global.glow.SetOpacity(n * breathe * 0.9);
-        global.title.SetOpacity(flicker(t - 95) * (0.9 + 0.1 * Math.Sin(t / 30)));
-        s = ramp(t, 120, 150);
+        global.title.SetOpacity(flicker(t - 40) * (0.9 + 0.1 * Math.Sin(t / 30)));
+        s = ramp(t, 70, 95);
         if (global.password_up) s = 0;
         global.sub.SetOpacity(s);
         for (i = 0; i < 3; i++) {
@@ -207,20 +205,6 @@ fun refresh_callback() {
         global.spark.SetX(px(sx));
         global.spark.SetY(py(sy));
         global.spark.SetOpacity(s * (0.8 + 0.2 * Math.Sin(t / 4)));
-    }
-
-    # embers (every other tick is plenty)
-    if (cycle(t, 1, 2) == 0) {
-        for (i = 0; i < global.NEMB; i++) {
-            global.ey[i] = global.ey[i] - global.ev[i] * 2;
-            if (global.ey[i] < 700) new_ember(i, 0);
-            x = global.ex[i] + 40 * Math.Sin(global.ep[i] + t / 25);
-            global.emb[i].SetX(px(x));
-            global.emb[i].SetY(py(global.ey[i]));
-            life = (global.ey[i] - 700) / 1460;
-            if (life > 1) life = 1;
-            global.emb[i].SetOpacity(fade * life * global.eb[i]);
-        }
     }
 }
 Plymouth.SetRefreshFunction(refresh_callback);

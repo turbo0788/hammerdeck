@@ -5,7 +5,7 @@ the boot screen's own layers (build_files/branding/plymouth/*.png) so the menu l
 like the boot screen: dark stone, red neon, the anvil and the HAMMERDECK title.
 
 Writes into system_files/usr/share/hammerdeck/es-de/hammerdeck-es-de/:
-  images/background.jpg        the boot screen's stone
+  images/background.jpg        dark cracked stone (make_bootscreen.background)
   images/overlay-system.png    neon band behind the system carousel
   images/overlay-list.png      neon panels for the list layout
   images/overlay-grid.png      neon panels for the cover grid layout
@@ -219,7 +219,7 @@ def splash(L):
     c = blank(3840, 2160)
     for name in ("glow", "anvil", "neon", "title"):
         over(c, load(name + ".png"), L[name + "_x"], L[name + "_y"])
-    c = resize(trim(c, 40), 900)
+    c = resize(trim(c, 40), 640)
     h, w = c.shape[:2]
     buf = io.BytesIO()
     Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).save(buf, "PNG", optimize=True)
@@ -237,7 +237,11 @@ def splash(L):
 
 
 def background():
-    bg = Image.open(os.path.join(LAYERS, "bg.png")).convert("RGB")
+    # the stone the boot screen used to have (it's black now); drawn by make_bootscreen
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_bootscreen as bs
+    bg = bs.background()
     path = os.path.join(THEME, "images", "background.jpg")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bg.save(path, quality=90, optimize=True)
