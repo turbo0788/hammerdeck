@@ -61,6 +61,22 @@ streak = Sprite(); streak.SetZ(6);
 flash = Sprite();  flash.SetZ(5);
 
 sw = 0; sh = 0;
+intro_parked = 0;
+
+# Once the opening streak and flash are over, swap their (wide) pictures for a
+# single pixel off screen. Left in place at zero opacity, some graphics drivers
+# kept redrawing the streak's 2400-pixel-wide strip, which showed up as a band
+# of scrambled red lines across the middle of the screen (seen on an ASUS).
+fun park_intro() {
+    global.intro_parked = 1;
+    tiny = global.src.dot.Scale(1, 1);
+    global.streak.SetImage(tiny);
+    global.flash.SetImage(tiny);
+    global.streak.SetOpacity(0);
+    global.flash.SetOpacity(0);
+    global.streak.SetPosition(-50, -50, 6);
+    global.flash.SetPosition(-50, -50, 5);
+}
 
 fun scaled(img) {
     w = Math.Int(img.GetWidth() * global.sc + 0.5);
@@ -111,8 +127,11 @@ fun relayout(w, h) {
     }
     place(global.bar, global.src.bar, global.L_bar_x, global.L_bar_y);
     global.spark.SetImage(scaled(global.src.spark));
-    place(global.streak, global.src.streak, global.L_streak_x, global.L_streak_y);
-    place(global.flash, global.src.flash, global.L_flash_x, global.L_flash_y);
+    if (global.intro_parked) park_intro();
+    else {
+        place(global.streak, global.src.streak, global.L_streak_x, global.L_streak_y);
+        place(global.flash, global.src.flash, global.L_flash_x, global.L_flash_y);
+    }
     if (global.box_img) {
         global.box_x = Window.GetX() + Math.Int((w - global.box_img.GetWidth()) / 2);
         global.box_y = Window.GetY() + Math.Int(h * 0.80);
@@ -176,14 +195,15 @@ fun refresh_callback() {
         }
         global.bar.SetOpacity(0);
         global.spark.SetOpacity(0);
-        global.streak.SetOpacity(0);
-        global.flash.SetOpacity(0);
+        if (!global.intro_parked) park_intro();
     } else {
         # 0-6: a streak of light flashes across; 8: the hammer strikes (flash) and
         # the neon flickers on; 40: the lettering; 70-95: subtitle and bar
         global.bg.SetOpacity(1);
-        global.streak.SetOpacity(ramp(t, 0, 6) * (1 - ramp(t, 8, 34)));
-        global.flash.SetOpacity(ramp(t, 4, 8) * (1 - ramp(t, 10, 45)));
+        if (t < 46) {
+            global.streak.SetOpacity(ramp(t, 0, 6) * (1 - ramp(t, 8, 34)));
+            global.flash.SetOpacity(ramp(t, 4, 8) * (1 - ramp(t, 10, 45)));
+        } else if (!global.intro_parked) park_intro();
         global.anvil.SetOpacity(ramp(t, 6, 24));
         breathe = 0.78 + 0.22 * Math.Sin(t / 30);
         n = flicker(t - 8);
