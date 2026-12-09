@@ -37,7 +37,7 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 | `system_files/usr/libexec/hammerdeck/windows-installer` | The **Windows Game Installer** (see below) |
 | `system_files/usr/lib/hammerdeck/` | Shared Python code: adding games to Steam (`hdsteam.py`) and drawing Steam artwork (`hdart.py`) |
 | `image-template.env` | Image name, description, your GitHub username |
-| `disk_config/iso.toml`, `iso-nvidia.toml` | Settings for the **installer ISOs** (built by `.github/workflows/build-disk.yml`, see below) |
+| `installer/` | The **installer ISO** (live USB), built by `.github/workflows/build-disk.yml`; adapted from Bazzite's (see `installer/README.md`) |
 | `system_files/usr/bin/hammerdeck-update` | The **HammerDeck Update** app (see Updates below) |
 | `system_files/usr/libexec/hammerdeck/system-update` | Checks for and installs updates for it, as root (started through systemd; `hammerdeck-update*.service`, `.timer`, polkit rule `hammerdeck-update.rules`) |
 
@@ -46,7 +46,7 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 ## Setup (one time)
 
 1. **Create the GitHub repo.** Make a new repo named `hammerdeck` and upload these files. Then open the **Actions** tab and enable workflows.
-2. **Set your username.** Replace `CHANGE-ME-github-username` with your GitHub username in `image-template.env` and both `disk_config/iso*.toml` files.
+2. **Set your username.** Replace `CHANGE-ME-github-username` with your GitHub username in `image-template.env` .
 3. **Create a signing key.** The build fails without one. On any Linux machine with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), run this in the repo folder:
    ```bash
    COSIGN_PASSWORD="" cosign generate-key-pair
@@ -67,12 +67,13 @@ HammerDeck comes in two versions. Pick the one that matches the machine's graphi
 | NVIDIA (GTX 16 series or newer) | `ghcr.io/turbo0788/hammerdeck-nvidia:latest` |
 
 **Easiest: the HammerDeck installer (USB stick).** No Bazzite needed.
-1. **Build the installer.** On GitHub: Actions → **Build installer ISO** → Run workflow. Pick the image (or "both") and click Run. It takes about 30–45 minutes.
-2. **Download it.** Open the finished run; under **Artifacts**, download `HammerDeck-AMD-Intel-<date>` or `HammerDeck-NVIDIA-<date>` (a zip with the `.iso` and its checksum inside; about 8–10 GB). Artifacts are kept 30 days; build a fresh one any time.
-3. **Write it to a USB stick** (16 GB or bigger; it gets wiped) with [Fedora Media Writer](https://fedoraproject.org/workstation/download) or [balenaEtcher](https://etcher.balena.io/): pick the `.iso` and the stick.
-4. **Boot from the stick.** Plug it in, power on and open the boot menu (F12 on Dell, F11/F8/Esc on others). Pick the USB stick. If Secure Boot is on and it won't start, turn Secure Boot off in the firmware setup.
-5. **Install.** The installer asks for the language, the disk (it can wipe the whole disk, or use free space next to Windows), and your user name and password. Installing needs no internet: everything is on the stick.
-6. Restart and take the stick out. HammerDeck starts. With internet, the bundled apps install in the background over the first few minutes, and updates come from GitHub like on any HammerDeck.
+1. **Build the installer.** On GitHub: Actions → **Build installer ISO** → Run workflow. Pick the edition and click Run. It takes about 45–60 minutes.
+2. **Download it.** Open the finished run; under **Artifacts**, download `HammerDeck-AMD-Intel-<date>` or `HammerDeck-NVIDIA-<date>` (a zip with the `.iso` and its checksum inside). Artifacts are kept 30 days; build a fresh one any time.
+3. **Write it to a USB stick** (32 GB or bigger; it gets wiped) with [Fedora Media Writer](https://fedoraproject.org/workstation/download) or [balenaEtcher](https://etcher.balena.io/): pick the `.iso` and the stick.
+4. **Boot from the stick.** Plug it in, power on and open the boot menu (F12 on Dell, F11/F8/Esc on others) and pick the USB stick. The machine must start in UEFI mode (not "Legacy/CSM").
+5. **Install.** A live desktop starts with a welcome window: click **Install HammerDeck**. The installer asks for the language, the disk (it can wipe the whole disk, or use free space next to Windows), and your user name and password. Installing needs no internet: the system and the bundled apps are on the stick.
+6. **Restart** and take the stick out. With Secure Boot on, the first start shows a blue "MOK management" screen once: choose **Enroll MOK → Continue → Yes**, type the password `universalblue`, and reboot. (This lets the HammerDeck/Bazzite kernel start with Secure Boot. Or turn Secure Boot off in the firmware settings instead.)
+7. HammerDeck starts. Updates come from GitHub like on any HammerDeck (HammerDeck Update).
 
 **Or: install Bazzite first, then switch to HammerDeck.**
 1. Install Bazzite (KDE). Pick the NVIDIA build on bazzite.gg if the machine has an NVIDIA card.
@@ -302,7 +303,7 @@ How it works: the window (`hammerdeck-update`, GTK 4/libadwaita) starts `hammerd
   - [ ] Test with real game installers (GOG, itch.io, and the like) on hardware
 - [x] **Phase 4:** branding: name, logo, wallpaper, boot splash, Steam boot/sleep videos, terminal banner
 - [x] **Phase 5:** standalone: HammerDeck installer ISO (USB stick) and the HammerDeck Update app
-  - [ ] Test the installer ISO on real hardware
+  - [ ] Test the installer ISO on real hardware (the ISO is made like Bazzite's: live desktop + Anaconda, with Titanoboa)
 - [x] Background game-art scraper with a corner progress box (Batocera-style)
   - [ ] Check the progress box inside the Retro Mode session (Gamescope)
 
