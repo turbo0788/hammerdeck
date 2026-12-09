@@ -234,7 +234,8 @@ Boot speed fixes (section 3a of `build.sh`, each measured with `systemd-analyze`
 | Bundled-app installer runs two minutes after boot instead of during it | no network wait |
 | Boot screen is 1.5 MB instead of 85 MB of frames, so the boot loader reads a smaller boot image | ~2 s |
 | AMD "seamless boot" (`amdgpu.seamless=1`, AMD/Intel image only, `/usr/lib/bootc/kargs.d/`): the boot screen stays up while the graphics driver takes over, instead of going black for ~2 s | no black gap |
-| GRUB menu hidden with `menu_auto_hide=2` (`boot-menu.sh`): value 1 still showed it for 1 s, because two HammerDeck versions count as "dual boot" | ~1 s, no menu flash |
+| GRUB menu hidden (`boot-menu.sh`). This system's GRUB uses bootupd's fixed `grub.cfg`, which ignores Fedora's `menu_auto_hide` and showed the menu every time; `boot-menu.sh` writes `/boot/grub2/user.cfg`, which that `grub.cfg` reads, so the menu stays hidden after a good boot and shows for 5 s after a failed one. To see it once: `sudo grub2-editenv - set menu_show_once_timeout=10` | ~2 s, no menu |
+| Smaller boot image (AMD/Intel image): server storage cards, network and cluster filesystems, Wi-Fi, Intel and old-AMD graphics, LVM/RAID, FIPS and smart-card unlocking are left out of it (all still on the system). GRUB reads it at ~30 MB/s, and at 158 MB "Booting HammerDeck" stayed on screen ~5 s | ~2–3 s |
 
 Not fixable in software: the Dell firmware's own ~8 s. In the BIOS setup (F2 at power-on), setting **Fastboot** to **Minimal** usually saves a few seconds.
 

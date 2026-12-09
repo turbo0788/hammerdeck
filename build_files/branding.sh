@@ -304,17 +304,37 @@ OS_RELEASE=/usr/lib/os-release
 TMP_OS_RELEASE="$(mktemp)"
 cp "$OS_RELEASE" "$TMP_OS_RELEASE"
 sed -Ei -e '/^((OSTREE_)?(IMAGE_)?VERSION|PRETTY_NAME|BUILD_ID|BOOTLOADER_NAME|IMAGE_ID)=/d' "$OS_RELEASE"
-# AMD/Intel image: leave out drivers that can never be needed this early on it,
-# so the boot image is much smaller and loads faster. The biggest is nouveau (the
-# open NVIDIA driver), which drags in ~100 MB of NVIDIA GPU firmware. They're all
-# still on the system and load normally later if some machine needs them.
-#   nouveau: NVIDIA GPUs (the NVIDIA image has its own driver)
-#   xfs, ocfs2: other filesystems (HammerDeck's disk is btrfs)
-#   cifs: Windows network shares as the system disk
-#   lpfc: Emulex fibre-channel server cards
+# AMD/Intel image: leave out what can never be needed this early on it, so the
+# boot image is much smaller: GRUB reads it from disk at only ~30 MB/s, and at
+# 158 MB that was "Booting HammerDeck" on screen for 5 seconds. All of it is
+# still on the system and loads normally later if some machine needs it.
+#   nouveau: NVIDIA GPUs (the NVIDIA image has its own driver), ~100 MB of firmware
+#   i915, xe, radeon: Intel and old AMD graphics; those machines show the boot
+#     screen with the firmware's display instead, until the system starts
+#   server storage, InfiniBand and network-boot cards; network, cluster and
+#     other filesystems (HammerDeck's disk is btrfs); Wi-Fi; Intel sensor hub
+#     and QuickAssist crypto cards
+#   dracut parts for LVM, software RAID, NVDIMM, VMs' shared folders, FIPS mode
+#     and smart-card disk unlocking (pkcs11/pcsc, which also pulled in ~35 MB of
+#     32-bit libraries); password, FIDO2 and TPM disk unlocking stay
 OMIT=()
 if [[ "${HD_IMAGE:-}" == "hammerdeck" ]]; then
-    OMIT=(--omit-drivers "nouveau xfs ocfs2 cifs lpfc")
+    OMIT=(--omit-drivers "nouveau xfs ocfs2 cifs lpfc i915 xe radeon
+        3w-9xxx 3w-sas 3w-xxxx BusLogic a100u2w aacraid advansys aic79xx aic7xxx am53c974
+        arcmsr atp870u bfa bnx2fc cnic csiostor dc395x dmx3191d efct esas2r esp_scsi fcoe
+        fdomain fnic hpsa hptiop initio ipr ips isci leapraid libfc libfcoe libiscsi megaraid
+        megaraid_mbox megaraid_mm megaraid_sas mpi3mr mpt3sas mvsas mvumi myrb myrs pm80xx
+        pmcraid qedf qla1280 qla2xxx qla4xxx scsi_debug smartpqi snic stex sym53c8xx wd719x
+        raid_class iscsi_boot_sysfs scsi_transport_srp ib_srp
+        ib_cm ib_core iw_cm rdma_cm rtrs-client rtrs-core cxgb4 qed
+        cfg80211 mac80211 mt76 mt76-connac-lib mt76-sdio mt7921-common mt7921s mt792x-lib
+        9p cachefiles ceph libceph coda dlm f2fs gfs2 hfs hfsplus jfs kafs rxrpc netfs
+        nfs_acl nfs_localio grace sunrpc nilfs2 ntfs3 ocfs2_dlm ocfs2_dlmfs ocfs2_nodemanager
+        ocfs2_stack_o2cb ocfs2_stack_user ocfs2_stackglue orangefs ubifs cifs_md4 smb_compress
+        drbd dm-vdo intel-ish-ipc intel-ishtp intel-ishtp-hid intel-ishtp-loader
+        intel_qat qat_420xx qat_4xxx qat_6xxx qat_c3xxx qat_c3xxxvf qat_c62x qat_c62xvf
+        qat_dh895xcc qat_dh895xccvf string_test unicode_test"
+          --omit "lvm mdraid nvdimm virtfs virtiofs fips memstrack kernel-modules-extra pkcs11 pcsc")
 fi
 DRACUT_NO_XATTR=1 /usr/bin/dracut \
     --no-hostonly \
