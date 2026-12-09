@@ -15,9 +15,9 @@ Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
 
 # BEGIN LAYOUT (written by branding/make_bootscreen.py; 3840x2160 design pixels)
-L_anvil_x = 1204; L_anvil_y = 479;
-L_neon_x = 1200; L_neon_y = 475;
-L_glow_x = 999; L_glow_y = 260;
+L_anvil_x = 1258; L_anvil_y = 156;
+L_neon_x = 1278; L_neon_y = 151;
+L_glow_x = 1120; L_glow_y = 0;
 L_title_x = 733; L_title_y = 1261;
 L_sub_boot_x = 1469; L_sub_boot_y = 1561;
 L_sub_off_x = 1570; L_sub_off_y = 1561;

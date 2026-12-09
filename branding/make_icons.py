@@ -214,27 +214,32 @@ def g_portal():
 
 
 def g_anvil():
-    """The same anvil as the boot screen (branding/make_bootscreen.py), as one tube."""
-    def bez(p0, c, p1, n=24):
-        t = np.linspace(0, 1, n)[:, None]
-        return ((1 - t) ** 2 * np.array(p0) + 2 * (1 - t) * t * np.array(c) + t ** 2 * np.array(p1)).tolist()
-    p = [(1330, 600), (2330, 600)]
-    p += bez((2330, 600), (2560, 598), (2770, 650))[1:]
-    p += bez((2770, 650), (2230, 760), (2100, 1040), 40)[1:]
-    p += [(2100, 1140)]
-    p += bez((2100, 1140), (2130, 1272), (2340, 1300))[1:]
-    p += [(2340, 1372), (2015, 1372), (1985, 1305), (1855, 1305), (1825, 1372), (1500, 1372), (1500, 1300)]
-    p += bez((1500, 1300), (1710, 1272), (1740, 1140))[1:]
-    p += [(1740, 1040)]
-    p += bez((1740, 1040), (1720, 860), (1480, 840))[1:]
-    p += [(1330, 840)]
-    p = np.array(p, np.float32)
-    lo, hi = p.min(0), p.max(0)
-    sc = 860 / (hi - lo).max()
-    p = (p - (lo + hi) / 2) * sc + 500
+    """The boot screen's emblem (branding/make_bootscreen.py) as tubes: the anvil, the
+    hammer striking it, and a few sparks flying off the blow."""
+    import sys
+    sys.path.insert(0, HERE)
+    import make_bootscreen as bs
+    parts = [np.array(f(), np.float32) for f in (bs.anvil_outline, bs.head_outline, bs.handle_outline)]
+    allp = np.concatenate(parts)
+    lo, hi = allp.min(0), allp.max(0)
+    sc = 880 / (hi - lo).max()
+    off = 500 - (lo + hi) / 2 * sc + np.array([0, 20])
+    anvil, head, handle = (np.int32(p * sc + off) for p in parts)
     s = canvas()
-    cv2.fillPoly(s, [np.int32(p)], 1.0, cv2.LINE_AA)
-    return outline(s, 70)
+    cv2.fillPoly(s, [anvil], 1.0, cv2.LINE_AA)
+    m = outline(s, 66)
+    ham = canvas()                       # the hammer solid, so it reads at icon size
+    cv2.fillPoly(ham, [head], 1.0, cv2.LINE_AA)
+    cv2.fillPoly(ham, [handle], 1.0, cv2.LINE_AA)
+    gap = cv2.dilate((ham > 0.5).astype(np.uint8), np.ones((41, 41), np.uint8))
+    m = np.maximum(m * (1 - gap), ham)
+    sx, sy = np.array(bs.STRIKE) * sc + off
+    for ang, r0, r1 in ((14, 120, 250), (42, 120, 230)):
+        a = math.radians(ang)
+        d = np.array([math.cos(a), -math.sin(a)])
+        p0, p1 = np.array([sx, sy]) + d * r0, np.array([sx, sy]) + d * r1
+        cv2.line(m, tuple(np.int32(p0)), tuple(np.int32(p1)), 1.0, 38, cv2.LINE_AA)
+    return np.clip(m, 0, 1)
 
 
 # ------------------------------------------------------------------ tile

@@ -3,8 +3,10 @@
 
 Instead of a video's worth of full-screen frames (which made the boot image huge and
 slow to load), the boot screen is a handful of pictures that hammerdeck.script moves
-and fades itself: a stone background, the anvil, its neon lines, their glow, the
-title, the subtitles, a progress bar and an ember. All of them together are a few MB,
+and fades itself: a stone background, the emblem, its neon lines, their glow, the
+title, the subtitles, a progress bar and an ember. The emblem is a hammer striking
+the anvil, with sparks and pixels flying off the blow and circuit traces in the metal;
+its layers keep the anvil's file names (anvil, neon, glow), which the script uses. All of them together are a few MB,
 so they all fit in the boot image and are sharp on a 4K screen. Smaller screens get
 them scaled down.
 
@@ -111,8 +113,24 @@ def background():
     return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
 
 
-# ---------------------------------------------------------------- anvil
-DX, DY = -125, -120         # the outline below is drawn off-centre; this centres it
+# ---------------------------------------------------------------- emblem
+# The HammerDeck emblem: a hammer striking an anvil, sparks flying from the blow, and
+# neon circuit traces running through the metal (a chip on the anvil's waist, a data
+# line down the handle, pixel sparks). Drawn in its own design units (the anvil's face
+# is y=600, its feet y=1372); place() scales and centres it on the 4K screen.
+S_EMB = 0.80                # design units -> screen pixels
+BOTTOM = 1262               # the emblem's feet on the 4K screen (the title is below)
+STRIKE = (1790, 600)        # where the hammer meets the anvil's face
+ANG = np.radians(24)        # the handle rises up-left at this angle
+U = np.array([-np.cos(ANG), -np.sin(ANG)])     # along the handle, away from the head
+V = np.array([-U[1], U[0]]) * -1               # along the head, towards its striking face
+if V[1] < 0:
+    V = -V
+
+
+def place(pts):
+    p = np.asarray(pts, np.float32)
+    return np.stack([W / 2 + (p[:, 0] - 1930) * S_EMB, BOTTOM + (p[:, 1] - 1372) * S_EMB], 1)
 
 
 def anvil_outline():
@@ -126,56 +144,181 @@ def anvil_outline():
     p += [(1740, 1040)]
     p += bez((1740, 1040), (1720, 860), (1480, 840))[1:]         # under the face, left
     p += [(1330, 840)]
-    return [(x + DX, y + DY) for x, y in p]
+    return p
+
+
+HEAD_L, HEAD_T = 520, 290   # hammer head: length (along V) and thickness (along U)
+HANDLE = 860                # handle length from the head's middle
+
+
+def head_point(a, b):
+    """a: 0 = top end .. HEAD_L = striking face; b: across the head, + towards the handle."""
+    c = np.array(STRIKE, np.float32) - V * HEAD_L
+    return tuple(c + V * a + U * b)
+
+
+def head_outline():
+    t, k = HEAD_T / 2, 34   # k: chamfer
+    f = t + 26               # the face end flares a little
+    pts = [(0, -t + k), (k, -t), (HEAD_L - 120, -t), (HEAD_L - 70, -f), (HEAD_L - k, -f),
+           (HEAD_L, -f + k), (HEAD_L, f - k), (HEAD_L - k, f), (HEAD_L - 70, f), (HEAD_L - 120, t),
+           (k, t), (0, t - k)]
+    return [head_point(a, b) for a, b in pts]
+
+
+def handle_outline():
+    mid = HEAD_L / 2
+    c = np.array(head_point(mid, 0))
+    n = V                                       # across the handle
+    w0, w1 = 40, 34
+    end = c + U * HANDLE
+    p = [c + U * (HEAD_T / 2 - 10) + n * w0]
+    p += [end + n * w1 - U * 30]
+    p += [end + n * w1 * np.cos(a) + U * w1 * np.sin(a) - U * 30 for a in np.linspace(0, np.pi, 12)[1:-1]]
+    p += [end - n * w1 - U * 30, c + U * (HEAD_T / 2 - 10) - n * w0]
+    return [tuple(q) for q in p]
+
+
+def fill(pts, ss=SS):
+    m = np.zeros((H * ss, W * ss), np.uint8)
+    cv2.fillPoly(m, [np.int32(place(pts) * ss)], 255, cv2.LINE_AA)
+    return cv2.resize(m, (W, H), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+
+
+def metal(mask, top, bot, lit_top=True, base=70, drop=46):
+    yy = np.mgrid[0:H, 0:W][0].astype(np.float32)
+    t = np.clip((yy - top) / max(bot - top, 1), 0, 1)
+    shade = base - drop * t
+    streak = cv2.resize(rng.random((H, 40)).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+    shade += 7 * (streak - 0.5)
+    if lit_top:
+        shade[(yy >= top) & (yy < top + 34 * S_EMB)] += 34       # lit top face
+    hi = np.clip(mask - np.roll(mask, (8, 8), (0, 1)), 0, 1)       # light from top-left
+    lo = np.clip(mask - np.roll(mask, (-8, -8), (0, 1)), 0, 1)
+    return shade + 60 * cv2.GaussianBlur(hi, (0, 0), 2) - 25 * cv2.GaussianBlur(lo, (0, 0), 2)
+
+
+def sparks():
+    """Streaks and square 'pixel' sparks bursting from the blow, both ways along the face."""
+    r = np.random.default_rng(11)
+    lines = np.zeros((H, W), np.float32)
+    px = np.zeros((H, W), np.float32)
+    sx, sy = place([STRIKE])[0]
+    for side, n in ((1, 15), (-1, 11)):
+        for _ in range(n):
+            a = np.radians(r.uniform(8, 62))
+            d = np.array([np.cos(a) * side, -np.sin(a)])
+            r0 = r.uniform(40, 120)
+            ln = r.uniform(140, 520) * (0.6 if side < 0 else 1.0)
+            pts = []
+            for s in np.linspace(0, 1, 16):                         # arcs dropping a little
+                q = np.array([sx, sy]) + d * (r0 + ln * s)
+                q[1] += 120 * (s * ln / 520) ** 2
+                pts.append(q)
+            th = int(r.choice([4, 5, 6]))
+            cv2.polylines(lines, [np.int32(pts[: r.integers(6, 16)])], False, 1.0, th, cv2.LINE_AA)
+            end = pts[-1] + d * r.uniform(30, 140)
+            sz = int(r.uniform(9, 22))
+            x, y = int(end[0]), int(end[1])
+            cv2.rectangle(px, (x - sz // 2, y - sz // 2), (x + sz // 2, y + sz // 2), 1.0, -1)
+    for _ in range(26):                                             # loose pixels further out
+        side = 1 if r.random() < 0.6 else -1
+        a = np.radians(r.uniform(5, 70))
+        dist = r.uniform(200, 820) * (0.7 if side < 0 else 1.0)
+        x = int(sx + np.cos(a) * side * dist)
+        y = int(sy - np.sin(a) * dist + 140 * (dist / 820) ** 2)
+        sz = int(r.uniform(5, 15))
+        cv2.rectangle(px, (x - sz // 2, y - sz // 2), (x + sz // 2, y + sz // 2), r.uniform(0.5, 1.0), -1)
+    # the flash where the blow lands
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    flash = np.exp(-(((xx - sx) / 95) ** 2 + ((yy - sy) / 34) ** 2))
+    return lines, px, flash
 
 
 def anvil_layers():
-    m = np.zeros((H * SS, W * SS), np.uint8)
-    cv2.fillPoly(m, [np.int32(np.array(anvil_outline()) * SS)], 255, cv2.LINE_AA)
-    mask = cv2.resize(m, (W, H), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-
-    # gunmetal body: vertical gradient, brushed streaks, bevelled edges
-    yy = np.mgrid[0:H, 0:W][0].astype(np.float32)
-    top, bot = 600 + DY, 1372 + DY
-    t = np.clip((yy - top) / (bot - top), 0, 1)
-    shade = 70 - 46 * t
-    streak = cv2.resize(rng.random((H, 40)).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
-    shade += 7 * (streak - 0.5)
-    shade[(yy >= top) & (yy < top + 34)] += 34                     # lit top face
-    hi = np.clip(mask - np.roll(mask, (10, 10), (0, 1)), 0, 1)     # light from top-left
-    lo = np.clip(mask - np.roll(mask, (-10, -10), (0, 1)), 0, 1)
-    shade += 60 * cv2.GaussianBlur(hi, (0, 0), 2) - 25 * cv2.GaussianBlur(lo, (0, 0), 2)
+    """The emblem's gunmetal body, its neon (traces and sparks) and the wide glow.
+    (Named after the anvil for the layers' file names, which the boot script uses.)"""
+    a_mask = fill(anvil_outline())
+    h_mask = fill(head_outline())
+    g_mask = fill(handle_outline())
+    pa = place(anvil_outline())
+    body_a = metal(a_mask, pa[:, 1].min(), pa[:, 1].max())
+    ph = place(head_outline())
+    body_h = metal(h_mask, ph[:, 1].min(), ph[:, 1].max(), lit_top=False, base=78, drop=40)
+    pg = place(handle_outline())
+    body_g = metal(g_mask, pg[:, 1].min(), pg[:, 1].max(), lit_top=False, base=44, drop=20)
+    hm = np.clip(h_mask + g_mask, 0, 1)
+    shade = body_a * (1 - hm) + (body_h * h_mask + body_g * g_mask * (1 - h_mask))
+    mask = np.clip(a_mask + hm, 0, 1)
     body = np.dstack([shade * 1.0, shade * 1.02, shade * 1.1, mask * 255])
 
-    # neon tubes: an inset outline and circuit traces, kept off the body's edges
-    inset = cv2.erode((mask > 0.5).astype(np.uint8), np.ones((47, 47), np.uint8))
+    # neon tubes, kept off the metal's edges
     tubes = np.zeros((H, W), np.float32)
-    cs, _ = cv2.findContours(inset, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    cv2.polylines(tubes, cs, True, 1.0, 9, cv2.LINE_AA)
 
-    def trace(pts, nodes=True):
-        q = np.int32([(x + DX, y + DY) for x, y in pts])
-        cv2.polylines(tubes, [q], False, 1.0, 8, cv2.LINE_AA)
+    def inset(m, px):
+        e = cv2.erode((m > 0.5).astype(np.uint8), np.ones((px, px), np.uint8))
+        cs, _ = cv2.findContours(e, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        cv2.polylines(tubes, cs, True, 1.0, 8, cv2.LINE_AA)
+
+    def trace(pts, nodes=True, th=7):
+        q = np.int32(place(pts))
+        cv2.polylines(tubes, [q], False, 1.0, th, cv2.LINE_AA)
         if nodes:
             for e in (q[0], q[-1]):
-                cv2.circle(tubes, tuple(int(v) for v in e), 15, 1.0, 7, cv2.LINE_AA)
+                cv2.circle(tubes, tuple(int(v) for v in e), 12, 1.0, 6, cv2.LINE_AA)
 
+    inset(a_mask, 39)
+    inset(h_mask, 37)
+    # anvil: traces across the face and horn, into a chip on the waist, out to the feet
     trace([(1420, 715), (1700, 715), (1750, 770), (2180, 770)])
     trace([(1600, 662), (2150, 662), (2195, 712), (2430, 712)])
-    trace([(1880, 905), (1880, 1240), (1840, 1280)])
-    trace([(1960, 905), (1960, 1240), (2000, 1280)])
+    cx, cy, cs_ = 1920, 1080, 62
+    cv2.rectangle(tubes, tuple(np.int32(place([(cx - cs_, cy - cs_)])[0])),
+                  tuple(np.int32(place([(cx + cs_, cy + cs_)])[0])), 1.0, 7, cv2.LINE_AA)
+    cv2.rectangle(tubes, tuple(np.int32(place([(cx - 22, cy - 22)])[0])),
+                  tuple(np.int32(place([(cx + 22, cy + 22)])[0])), 1.0, -1, cv2.LINE_AA)
+    for o in (-34, 0, 34):                                          # the chip's pins
+        trace([(cx + o, cy - cs_), (cx + o, cy - cs_ - 26)], nodes=False, th=6)
+        trace([(cx - cs_, cy + o), (cx - cs_ - 26, cy + o)], nodes=False, th=6)
+        trace([(cx + cs_, cy + o), (cx + cs_ + 26, cy + o)], nodes=False, th=6)
+    trace([(cx - 30, cy + cs_), (cx - 30, 1240), (1850, 1282)])
+    trace([(cx + 30, cy + cs_), (cx + 30, 1240), (1990, 1282)])
     trace([(1560, 1335), (1780, 1335)], nodes=False)
     trace([(2060, 1335), (2280, 1335)], nodes=False)
+    # hammer head: a trace along it and a node row by the face
+    trace([head_point(80, -55), head_point(250, -55), head_point(300, -10), head_point(400, -10)])
+    trace([head_point(80, 50), head_point(210, 50), head_point(250, 90)])
+    for b in (-70, 0, 70):                                          # a row of pads by the face
+        q = np.int32(place([head_point(HEAD_L - 75, b)])[0])
+        cv2.circle(tubes, tuple(int(v) for v in q), 10, 1.0, -1, cv2.LINE_AA)
+    # handle: a data line down its middle with nodes, and grip rings near the end
+    mid = np.array(head_point(HEAD_L / 2, 0))
+    a0, a1 = mid + U * (HEAD_T / 2 + 40), mid + U * (HANDLE - 300)
+    trace([tuple(a0), tuple(a1)], nodes=False, th=6)
+    for s in np.linspace(0, 1, 4):
+        q = np.int32(place([tuple(a0 + (a1 - a0) * s)])[0])
+        cv2.circle(tubes, tuple(int(v) for v in q), 9, 1.0, -1, cv2.LINE_AA)
+    for k in range(5):
+        c = mid + U * (HANDLE - 250 + k * 46)
+        trace([tuple(c + V * 30), tuple(c - V * 30)], nodes=False, th=8)
     tubes *= (mask > 0.5)
 
+    streaks, px, flash = sparks()
+    spark = np.clip(streaks + px, 0, 1) * (1 - mask)              # the sparks fly behind the metal
     core = cv2.GaussianBlur(tubes, (0, 0), 1.2)
     halo = cv2.GaussianBlur(tubes, (0, 0), 9) * 1.6
+    s_core = cv2.GaussianBlur(spark, (0, 0), 1.0)
+    s_halo = cv2.GaussianBlur(spark, (0, 0), 7) * 1.5
+    SPARK = np.array([255, 92, 40], np.float32)
+    HOT = np.array([255, 236, 200], np.float32)
+    num = (core[..., None] * CORE + halo[..., None] * RED + s_core[..., None] * HOT
+           + s_halo[..., None] * SPARK + flash[..., None] * HOT)
+    den = core + halo + s_core + s_halo + flash
     neon = np.zeros((H, W, 4), np.float32)
-    a = np.clip(core + halo, 0, 1)
-    col = (core[..., None] * CORE + halo[..., None] * RED) / np.maximum(core + halo, 1e-4)[..., None]
-    neon[..., :3] = col
-    neon[..., 3] = a * 255
-    wide = cv2.GaussianBlur(tubes, (0, 0), 70) * 9 + cv2.GaussianBlur(mask, (0, 0), 120) * 0.25
+    neon[..., :3] = num / np.maximum(den, 1e-4)[..., None]
+    neon[..., 3] = np.clip(den, 0, 1) * 255
+    wide = (cv2.GaussianBlur(tubes, (0, 0), 70) * 9 + cv2.GaussianBlur(mask, (0, 0), 120) * 0.25
+            + cv2.GaussianBlur(spark, (0, 0), 50) * 5 + cv2.GaussianBlur(flash, (0, 0), 60) * 2.5)
     glow = light(np.clip(wide * 0.8, 0, 0.6), RED)
     return (np.clip(body, 0, 255).astype(np.uint8), neon.astype(np.uint8), glow)
 
