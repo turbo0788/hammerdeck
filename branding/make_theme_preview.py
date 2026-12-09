@@ -37,7 +37,7 @@ def draw(W=1920, H=1080):
     for i, c in enumerate([(160, 160, 168), (160, 160, 168), RED]):          # title bar buttons
         cx = wx + ww - (80 - i * 28) * s
         d.ellipse((cx - 8 * s, wy + 11 * s, cx + 8 * s, wy + 27 * s), fill=c)
-    # terminal content: shield logo + info
+    # terminal content: emblem + info
     mono = f(MONO, int(17 * s))
     y = wy + 70 * s
     logo = Image.open(os.path.join(B, "hammerdeck-logo-512.png")).convert("RGBA").resize((int(220 * s), int(220 * s)), Image.LANCZOS)

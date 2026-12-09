@@ -143,7 +143,7 @@ for d in /usr/share/applications/io.github.ublue_os.yafti_gtk.desktop /etc/skel/
             "$d"
     fi
 done
-# Portal icon -> HD shield
+# Portal icon -> HammerDeck emblem
 find /usr/share/icons /usr/share/pixmaps -type f -name 'io.github.ublue_os.yafti_gtk*' 2>/dev/null |
 while read -r f; do
     case "$f" in
@@ -166,7 +166,7 @@ if [[ -f "$Y" ]]; then
     rm -f /tmp/yafti.yml.orig
 fi
 
-# fastfetch: HD shield logo, HammerDeck image name, red colours
+# fastfetch: HammerDeck emblem, HammerDeck image name, red colours
 FF=/usr/share/ublue-os/bazzite/fastfetch.jsonc
 if [[ -f "$FF" ]]; then
     sed \
@@ -216,29 +216,21 @@ fi
 $KC set "$KP" Appearance ColorScheme HammerDeck
 $KC set "$KP" General Name HammerDeck
 
-# HammerDeck icon theme: the metal-and-red app icons, everything else from Breeze Dark.
+# HammerDeck icon theme: Breeze Dark with its blue turned HammerDeck red (folders,
+# file types, toolbar, tray and settings icons), and the neon tiles for the main apps.
 IT=/usr/share/icons/HammerDeck
 install -d "$IT/apps/256"
-cat > "$IT/index.theme" <<'EOT'
-[Icon Theme]
-Name=HammerDeck
-Comment=HammerDeck app icons on top of Breeze Dark
-Inherits=breeze-dark,breeze,hicolor
-Directories=apps/256
-
-[apps/256]
-Size=256
-MinSize=16
-MaxSize=512
-Context=Applications
-Type=Scalable
-EOT
+python3 /ctx/recolor_icons.py /usr/share/icons/breeze-dark "$IT" /ctx/icons/map.txt
 grep -v '^#' /ctx/icons/map.txt | while read -r src names; do
     [[ -z "$src" ]] && continue
     install -m644 "/ctx/icons/$src.png" "$IT/apps/256/hd-$src.png"
     for n in $names; do ln -sf "hd-$src.png" "$IT/apps/256/$n.png"; done
 done
 gtk-update-icon-cache -f "$IT" 2>/dev/null || true
+# Other apps' own icons in a HammerDeck neon tile (done per user, at login and when
+# apps are installed: hammerdeck-icon-frames); this is the empty tile they go in
+install -Dm644 /ctx/icons/frame.png /usr/share/hammerdeck/icon-frame.png
+systemctl --global enable hammerdeck-icon-frames.service hammerdeck-icon-frames.path
 
 # Retro Mode and Windows Game Installer: app-menu icons (outside the HammerDeck
 # icon theme too) and the artwork for their Steam tiles

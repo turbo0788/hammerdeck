@@ -1,0 +1,161 @@
+#!/usr/bin/python3
+"""Puts every other app's own icon in a HammerDeck neon tile.
+
+Steam, Firefox, Discord, Heroic, RetroDECK, Steam game shortcuts and every other app
+in the menu that brings its own icon keep their real logo, but inside the HammerDeck
+gunmetal-and-red frame, so they match the rest of the icons. KDE's own icons (already
+recoloured in the HammerDeck icon theme) and HammerDeck's neon tiles are left alone.
+
+The framed icons go into ~/.local/share/icons/HammerDeck/apps/256, which the icon theme
+picks up next to /usr/share/icons/HammerDeck. Runs at login and whenever an app is
+installed or removed (hammerdeck-icon-frames.path). Only new or changed icons are
+redrawn; icons of removed apps are deleted. Only the HammerDeck icon theme uses them:
+pick another icon theme and the real icons are back.
+"""
+import configparser
+import glob
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+
+from PIL import Image
+
+HOME = os.path.expanduser("~")
+FRAME = "/usr/share/hammerdeck/icon-frame.png"
+SYS_THEME = "/usr/share/icons/HammerDeck"
+OUT = os.path.join(HOME, ".local/share/icons/HammerDeck/apps/256")
+STATE = os.path.join(HOME, ".local/state/hammerdeck/icon-frames.json")
+LOGO = 150                      # logo box inside the 256 px tile
+
+APP_DIRS = ["/usr/share/applications", "/var/lib/flatpak/exports/share/applications",
+            HOME + "/.local/share/flatpak/exports/share/applications", HOME + "/.local/share/applications"]
+HICOLOR = [HOME + "/.local/share/icons/hicolor", HOME + "/.local/share/flatpak/exports/share/icons/hicolor",
+           "/var/lib/flatpak/exports/share/icons/hicolor", "/usr/share/icons/hicolor"]
+
+
+def menu_icons():
+    names = set()
+    for d in APP_DIRS:
+        for f in glob.glob(os.path.join(d, "*.desktop")):
+            cp = configparser.ConfigParser(interpolation=None, strict=False)
+            try:
+                cp.read(f, encoding="utf-8")
+                e = cp["Desktop Entry"]
+            except Exception:
+                continue
+            if e.get("Type") != "Application" or e.get("NoDisplay") == "true" or e.get("Hidden") == "true":
+                continue
+            icon = e.get("Icon", "").strip()
+            if icon and "/" not in icon and not icon.startswith("hammerdeck"):
+                names.add(icon)
+    return names
+
+
+def ours():
+    """Icon names the HammerDeck theme itself draws (neon tiles, recoloured Breeze)."""
+    have = set()
+    for p in glob.glob(SYS_THEME + "/*/*/*"):
+        have.add(os.path.basename(p).rsplit(".", 1)[0])
+    return have
+
+
+def source(name):
+    """The app's own icon: scalable if there is one, else the biggest picture."""
+    best, best_size = None, -1
+    for root in HICOLOR:
+        svg = os.path.join(root, "scalable/apps", name + ".svg")
+        if os.path.exists(svg):
+            return svg
+        for p in glob.glob(os.path.join(root, "*/apps", name + ".png")):
+            try:
+                size = int(p.split("/")[-3].split("x")[0])
+            except ValueError:
+                continue
+            if size > best_size:
+                best, best_size = p, size
+    if best:
+        return best
+    for ext in ("svg", "png"):
+        p = f"/usr/share/pixmaps/{name}.{ext}"
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def load(path):
+    if path.endswith(".svg"):
+        png = subprocess.run(["magick", "-background", "none", "-density", "384", path,
+                              "-resize", f"{LOGO * 2}x{LOGO * 2}", "png:-"],
+                             capture_output=True, timeout=30).stdout
+        return Image.open(io.BytesIO(png)).convert("RGBA")
+    return Image.open(path).convert("RGBA")
+
+
+def tile(path, frame):
+    logo = load(path)
+    box = logo.getbbox()                     # trim empty margins so every logo fills the tile alike
+    if box:
+        logo = logo.crop(box)
+    k = LOGO / max(logo.size)                # small game icons are scaled up too
+    logo = logo.resize((max(1, round(logo.width * k)), max(1, round(logo.height * k))),
+                       Image.LANCZOS if k < 1 or max(logo.size) >= 64 else Image.NEAREST)
+    out = frame.copy()
+    out.alpha_composite(logo, ((256 - logo.width) // 2, (256 - logo.height) // 2))
+    return out
+
+
+def main():
+    if not os.path.exists(FRAME):
+        sys.exit(0)
+    frame = Image.open(FRAME).convert("RGBA")
+    try:
+        state = json.load(open(STATE))
+    except Exception:
+        state = {}
+    skip = ours()
+    want = {}
+    for name in menu_icons():
+        if name in skip:
+            continue
+        src = source(name)
+        if src:
+            st = os.stat(src)
+            want[name] = (src, hashlib.md5(f"{src}:{st.st_mtime}:{st.st_size}:{os.stat(FRAME).st_mtime}".encode()).hexdigest())
+    os.makedirs(OUT, exist_ok=True)
+    changed = False
+    for name, (src, key) in want.items():
+        dst = os.path.join(OUT, name + ".png")
+        if state.get(name) == key and os.path.exists(dst):
+            continue
+        try:
+            img = tile(src, frame)
+        except Exception as e:
+            print(f"icon-frames: {name}: {e}", file=sys.stderr)
+            continue
+        tmp = dst + ".tmp"
+        img.save(tmp, "PNG", optimize=True)
+        os.replace(tmp, dst)
+        state[name] = key
+        changed = True
+    for name in list(state):
+        if name not in want:
+            try:
+                os.remove(os.path.join(OUT, name + ".png"))
+            except FileNotFoundError:
+                pass
+            del state[name]
+            changed = True
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    json.dump(state, open(STATE, "w"))
+    if changed:                              # make KDE re-read the icons
+        for c in glob.glob(os.path.join(HOME, ".cache/icon-cache.kcache")):
+            os.remove(c)
+        os.utime(os.path.dirname(OUT))
+        print(f"icon-frames: {len(want)} app icons framed")
+
+
+if __name__ == "__main__":
+    main()

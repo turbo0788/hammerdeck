@@ -1,0 +1,10 @@
+[Unit]
+Description=HammerDeck: put other apps' icons in HammerDeck neon tiles
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/usr/libexec/hammerdeck/icon-frames
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=HammerDeck: frame new apps' icons when apps are installed or removed
+
+[Path]
+PathChanged=/var/lib/flatpak/exports/share/applications
+PathChanged=%h/.local/share/flatpak/exports/share/applications
+PathChanged=%h/.local/share/applications
+TriggerLimitIntervalSec=30
+Unit=hammerdeck-icon-frames.service
+
+[Install]
+WantedBy=default.target

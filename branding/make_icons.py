@@ -348,6 +348,9 @@ def main():
     acc = np.array([233, 84, 32], np.float32)
     tile = badge_terminal(neon(frame(acc), claude_glyph(132), acc, 0.8))
     Image.fromarray(tile.astype(np.uint8)).save(os.path.join(ICONS, "claude-ubuntu.png"), optimize=True)
+    # the empty tile other apps' own icons are put in (system_files/.../icon-frames)
+    acc = np.array([255, 36, 36], np.float32)
+    Image.fromarray(frame(acc).astype(np.uint8)).save(os.path.join(ICONS, "frame.png"), optimize=True)
     print("tiles:", len(TILES) + 2)
 
 

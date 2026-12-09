@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 HammerDeck branding: turns the Gemini artwork in branding/source/ into the
-files the image build uses (build_files/branding/).
+files the image build uses (build_files/branding/). Now only the "HammerDeck Classic"
+wallpaper; the logos are drawn by make_logo.py and the videos by make_steam_videos.py.
 
 Sources (branding/source/):
   asset-sheet.jpg ... Gemini "Branding & OS utility assets" sheet. The HD shield
@@ -181,12 +182,8 @@ def make_suspend(shield):
 
 
 if __name__ == "__main__":
-    shield = cut_shield()
-    word = cut_wordmark()
-    make_logos(shield, word)
-    print("logos done")
+    # Only the classic wallpaper is still made here. The logo files come from
+    # make_logo.py (the hammer-and-anvil emblem) and the Steam videos from
+    # make_steam_videos.py; the shield functions above are kept for reference.
     make_wallpaper()
     print("wallpaper done")
-    make_suspend(shield)
-    print("suspend video done")
-    print("startup video done")
