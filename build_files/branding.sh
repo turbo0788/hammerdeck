@@ -73,6 +73,10 @@ cat > /usr/share/wallpapers/HammerDeckStone/metadata.json <<'EOF'
     }
 }
 EOF
+# OLED screens: copies of the wallpaper moved a few pixels each way, which
+# /usr/libexec/hammerdeck/oled-care turns into a slowly drifting slideshow
+install -d /usr/share/hammerdeck/wallpaper-drift
+install -m644 "$B"/drift/*.png /usr/share/hammerdeck/wallpaper-drift/
 # The earlier artwork stays available in the wallpaper picker as "HammerDeck Classic"
 install -Dm644 "$B/wallpaper-classic.png" /usr/share/wallpapers/HammerDeckClassic/contents/images/3840x2160.png
 cat > /usr/share/wallpapers/HammerDeckClassic/metadata.json <<'EOF'

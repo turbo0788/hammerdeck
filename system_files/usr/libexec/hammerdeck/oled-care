@@ -1,0 +1,67 @@
+#!/bin/bash
+# OLED screens: protect against burn-in. Runs at desktop login (apply-theme.sh), and
+# does its work once per user, only when the built-in screen is OLED (is-oled):
+#
+#  - plugged in, the screen dims after 4 minutes idle and turns off after 5 (a
+#    choice already made in System Settings -> Power Management is left alone)
+#  - the HammerDeck wallpaper becomes a slideshow of copies moved a few pixels
+#    each way, cross-fading every 30 minutes, so the emblem doesn't stay on the
+#    same pixels (only if the plain HammerDeck wallpaper is in use)
+#
+# Run it again with --force (e.g. after changing settings by hand).
+set -u
+DIR="$HOME/.local/share/hammerdeck"
+STAMP="$DIR/oled-care-v1"
+DRIFT=${HD_DRIFT:-/usr/share/hammerdeck/wallpaper-drift}
+[[ "${1:-}" == --force ]] && rm -f "$STAMP"
+[[ -f "$STAMP" ]] && exit 0
+mkdir -p "$DIR"
+if ! /usr/libexec/hammerdeck/is-oled; then
+    touch "$STAMP"
+    exit 0
+fi
+KW=$(command -v kwriteconfig6 || command -v kwriteconfig5 || true)
+KR=$(command -v kreadconfig6 || command -v kreadconfig5 || true)
+QD=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || true)
+[[ -n "$KW" && -n "$KR" && -n "$QD" ]] || exit 0
+
+# 1. Screen dims and turns off when idle (plugged in; on battery Plasma's defaults
+#    already do this)
+if [[ -z "$("$KR" --file powerdevilrc --group AC --group Display --key TurnOffDisplayIdleTimeoutSec)" ]]; then
+    "$KW" --file powerdevilrc --group AC --group Display --key DimDisplayWhenIdle true
+    "$KW" --file powerdevilrc --group AC --group Display --key DimDisplayIdleTimeoutSec 240
+    "$KW" --file powerdevilrc --group AC --group Display --key TurnOffDisplayWhenIdle true
+    "$KW" --file powerdevilrc --group AC --group Display --key TurnOffDisplayIdleTimeoutSec 300
+    "$QD" org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement refreshStatus >/dev/null 2>&1 || true
+fi
+
+# 2. Drifting wallpaper. The desktop shell may still be starting: wait for it.
+for _ in $(seq 60); do
+    "$QD" org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 && break
+    sleep 1
+done
+if [[ -d "$DRIFT" ]]; then
+    "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+        desktops().forEach(function (d) {
+            if (d.wallpaperPlugin == 'org.kde.slideshow') {
+                // already drifting (maybe from an older folder): point it here
+                d.currentConfigGroup = ['Wallpaper', 'org.kde.slideshow', 'General'];
+                if (/drift/.test(String(d.readConfig('SlidePaths', ''))))
+                    d.writeConfig('SlidePaths', '$DRIFT/');
+                return;
+            }
+            if (d.wallpaperPlugin != 'org.kde.image') return;
+            d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
+            var img = String(d.readConfig('Image', ''));
+            // only the plain HammerDeck wallpaper (not Stone, Classic or the user's own)
+            if (img != '' && !/wallpapers\\/HammerDeck\\/?\$|convergence\\.jxl/.test(img)) return;
+            d.wallpaperPlugin = 'org.kde.slideshow';
+            d.currentConfigGroup = ['Wallpaper', 'org.kde.slideshow', 'General'];
+            d.writeConfig('SlidePaths', '$DRIFT/');
+            d.writeConfig('SlideInterval', 1800);
+            d.writeConfig('SlideshowMode', 1);
+            d.writeConfig('FillMode', 2);
+        });
+    " >/dev/null 2>&1 || exit 0
+fi
+touch "$STAMP"

@@ -1,0 +1,34 @@
+#!/bin/bash
+# Exit 0 if this computer's built-in screen is an OLED panel, 1 if not.
+#
+# Read from the panel's EDID: Samsung Display's OLED laptop panels are named
+# ATNA... (e.g. ATNA56AC01 in an ASUS Zenbook), and some panels say OLED outright.
+# Override in /etc/hammerdeck/oled (for every user) or ~/.config/hammerdeck/oled:
+# a line "yes" or "no".
+for f in "${XDG_CONFIG_HOME:-$HOME/.config}/hammerdeck/oled" /etc/hammerdeck/oled; do
+    if [[ -r "$f" ]]; then
+        case "$(tr -d '[:space:]' <"$f" | tr '[:upper:]' '[:lower:]')" in
+            yes|true|1) exit 0 ;;
+            no|false|0) exit 1 ;;
+        esac
+    fi
+done
+for e in /sys/class/drm/card*-eDP-*/edid /sys/class/drm/card*-LVDS-*/edid /sys/class/drm/card*-DSI-*/edid; do
+    [[ -r "$e" ]] || continue   # (sysfs reports size 0, so not -s)
+    # the panel's name strings (EDID descriptors 0xFC/0xFE), uppercased
+    names=$(python3 - "$e" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read()
+if len(d) < 128:
+    sys.exit()
+for i in range(54, 126, 18):
+    b = d[i:i + 18]
+    if b[:3] == b"\0\0\0" and b[3] in (0xFC, 0xFE):
+        print(b[5:].decode("ascii", "replace").strip().upper())
+PY
+)
+    if grep -qE '^ATNA|OLED' <<<"$names"; then
+        exit 0
+    fi
+done
+exit 1

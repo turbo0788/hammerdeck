@@ -54,6 +54,10 @@ if [[ ! -f "$DIR/theme-v3" ]]; then
     touch "$DIR/theme-v3"
 fi
 
+# OLED screens: screen off when idle and a slowly drifting wallpaper (once per
+# user; in the background, it waits for the desktop to be up)
+[[ -x /usr/libexec/hammerdeck/oled-care ]] && /usr/libexec/hammerdeck/oled-care &
+
 STAMP="$DIR/theme-v1"
 [[ -f "$STAMP" ]] && exit 0
 
@@ -69,7 +73,7 @@ if [[ -n "$KW" ]]; then
     "$KW" --file kwinrc --group org.kde.kdecoration2 --key theme Breeze
 fi
 # Ask KWin to reload window decorations (glow + title bars)
-QD=$(command -v qdbus6 || command -v qdbus || true)
+QD=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || true)
 [[ -n "$QD" ]] && "$QD" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
 
 mkdir -p "$(dirname "$STAMP")"

@@ -162,10 +162,30 @@ def render(oled):
     return Image.fromarray(rgb.astype(np.uint8))
 
 
+# OLED screens: the wallpaper slowly drifts so the emblem doesn't sit on the same
+# pixels for hours (burn-in). These are the OLED wallpaper moved a few pixels each
+# way; Plasma's slideshow cross-fades between them every 30 minutes (oled-care).
+DRIFT_DIR = os.path.join(bs.ROOT, "build_files", "branding", "drift")
+DRIFT = ((0, 0), (14, 0), (14, 14), (0, 14), (-14, 14), (-14, 0))
+
+
+def shifted(img, dx, dy):
+    out = Image.new("RGB", img.size, (0, 0, 0))
+    out.paste(img, (dx, dy))
+    return out
+
+
 def main():
     for oled, out in ((True, OUT), (False, OUT_STONE)):
-        render(oled).save(out, optimize=True)
+        img = render(oled)
+        img.save(out, optimize=True)
         print("wrote", os.path.normpath(out), f"{os.path.getsize(out) / 1e6:.1f} MB")
+        if oled:
+            os.makedirs(DRIFT_DIR, exist_ok=True)
+            for i, (dx, dy) in enumerate(DRIFT, 1):
+                p = os.path.join(DRIFT_DIR, f"hammerdeck-{i}.png")
+                shifted(img, dx, dy).save(p, optimize=True)
+            print("wrote", len(DRIFT), "drift copies in", os.path.normpath(DRIFT_DIR))
 
 
 if __name__ == "__main__":
