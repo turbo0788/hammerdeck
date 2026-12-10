@@ -1,5 +1,6 @@
-// HammerDeck dock: a floating bar centered at the bottom of the screen.
-// Start menu, pinned and open apps, CPU/GPU readout, system tray, clock.
+// HammerDeck taskbar, laid out like Windows 11: full width along the bottom,
+// start button and apps in the middle, CPU/GPU readout in the left corner,
+// system tray and clock in the right corner (where notifications pop up).
 //
 // Used two ways:
 //  - as the Global Theme's default layout, for new users
@@ -39,14 +40,15 @@ if (migrate) {
 
 var panel = new Panel;
 panel.location = "bottom";
-panel.height = 2 * Math.ceil(gridUnit * 2.9 / 2);
-panel.floating = true;
-panel.lengthMode = "fit";
-panel.alignment = "center";
+panel.height = 2 * Math.ceil(gridUnit * 2.8 / 2);
+panel.floating = false;
+panel.lengthMode = "fill";
 panel.hiding = "none";
 
-var menu = panel.addWidget("org.hammerdeck.startmenu");
+panel.addWidget("org.hammerdeck.readout");
+panel.addWidget("org.kde.plasma.panelspacer");
 
+panel.addWidget("org.hammerdeck.startmenu");
 var tasks = panel.addWidget("org.kde.plasma.icontasks");
 tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", launchers);
@@ -54,7 +56,7 @@ tasks.writeConfig("maxStripes", 1);
 tasks.writeConfig("iconSpacing", 2);
 tasks.reloadConfig();
 
-panel.addWidget("org.hammerdeck.readout");
+panel.addWidget("org.kde.plasma.panelspacer");
 panel.addWidget("org.kde.plasma.systemtray");
 
 var clock = panel.addWidget("org.kde.plasma.digitalclock");

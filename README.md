@@ -126,14 +126,14 @@ The KDE desktop uses the **HammerDeck** Global Theme: Breeze's shapes in HammerD
 | Part | Look |
 |---|---|
 | Colours (`HammerDeck.colors`) | Pure black backgrounds (OLED-friendly); red selections, focus and highlights |
-| Dock | A floating bar centered at the bottom: start button, pinned and open apps, CPU/GPU readout, tray, clock |
+| Taskbar | Full width along the bottom, like Windows 11: start button and apps in the middle, CPU/GPU readout in the left corner, tray and clock in the right corner |
 | Start menu (`org.hammerdeck.startmenu`) | Opens centered: search box, pinned apps grid (right-click to pin or unpin), "All apps" A to Z, recent games and files, power buttons. The Windows key opens it too |
 | CPU/GPU readout (`org.hammerdeck.readout`) | Temperature and usage; turns red at 85 °C. Right-click: temperatures, usage, hide, System Monitor. **CPU and GPU Readout** in the app menu turns it on or off |
 | Panels, popups, notifications, tooltips (Plasma theme `hammerdeck`) | Breeze's rounded shapes, pure black, with a soft red glow |
 | Window borders | Dark title bars, a red glow around windows, red close button on hover |
 | Konsole | `HammerDeck` colour scheme, red and white on black |
 
-New users get it by default. Existing users get it **once** on their next desktop login; the old taskbar is swapped for the dock then (its pinned apps are kept, and the old layout is saved: `/usr/libexec/hammerdeck/desktop-dock --restore` puts it back). After that it's normal KDE settings, so anyone can change it under System Settings → Colors & Themes.
+New users get it by default. Existing users get it **once** on their next desktop login; the old taskbar is swapped for the HammerDeck one then (its pinned apps are kept, and the old layout is saved: `/usr/libexec/hammerdeck/desktop-dock --restore` puts it back). After that it's normal KDE settings, so anyone can change it under System Settings → Colors & Themes.
 
 Files:
 
