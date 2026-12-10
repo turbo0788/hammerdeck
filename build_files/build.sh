@@ -25,6 +25,8 @@ systemctl --global enable hammerdeck-user-setup.service
 # and shows a notification with an "Update Now" button; updates install in the
 # background (system-update, through uupd) and are used after a restart
 systemctl enable hammerdeck-update-check.timer
+# Intel graphics: boot settings against scrambled-screen glitches (once per machine)
+systemctl enable hammerdeck-intel-display-fix.service
 systemctl --global enable hammerdeck-update-notify.path hammerdeck-update-notify.service
 # Background game-art scraper for Retro Mode (Skyscraper, built in the Containerfile):
 # looks for games without art 10 minutes after login and every 3 hours

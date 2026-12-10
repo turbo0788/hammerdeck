@@ -1,0 +1,48 @@
+#!/bin/bash
+# Intel graphics: turn off the display power-saving features that make some screens
+# show scrambled strips or flicker (the kernel logs "i915 *ERROR* CPU pipe A FIFO
+# underrun"). Seen on an ASUS laptop with Alder Lake graphics and an OLED screen,
+# where the boot screen came out garbled until these were set:
+#
+#   i915.enable_dc=0    the display doesn't nap between frames (the main fix)
+#   i915.enable_fbc=0   no frame-buffer compression
+#   i915.enable_psr=0   no panel self refresh
+#
+# Costs some battery on laptops. Runs once per machine, only when the screen is
+# driven by Intel's driver (i915 or xe); AMD and NVIDIA-only machines are skipped.
+# Takes effect from the next start. To undo, remove the three settings with
+#   sudo rpm-ostree kargs --delete=i915.enable_dc=0 --delete=i915.enable_fbc=0 --delete=i915.enable_psr=0
+# They won't be added back: the stamp file below remembers this ran.
+set -u
+STAMP=/var/lib/hammerdeck/intel-display-fix.done
+[[ -e "$STAMP" ]] && exit 0
+
+intel=0
+for _ in $(seq 30); do       # graphics drivers can still be loading early in boot
+    for d in /sys/class/drm/card[0-9]*/device/driver; do
+        [[ -e "$d" ]] || continue
+        case "$(basename "$(readlink -f "$d")")" in
+            i915|xe) intel=1 ;;
+        esac
+    done
+    ls /sys/class/drm/card[0-9]* >/dev/null 2>&1 && break
+    sleep 1
+done
+
+mkdir -p "$(dirname "$STAMP")"
+if [[ $intel == 0 ]]; then
+    echo "No Intel graphics: nothing to do"
+    touch "$STAMP"
+    exit 0
+fi
+
+echo "Intel graphics: turning off display power saving (takes effect at the next start)"
+if rpm-ostree kargs \
+    --append-if-missing=i915.enable_dc=0 \
+    --append-if-missing=i915.enable_fbc=0 \
+    --append-if-missing=i915.enable_psr=0; then
+    touch "$STAMP"
+else
+    echo "Couldn't change the boot settings now; trying again at the next start" >&2
+    exit 1
+fi

@@ -1,0 +1,13 @@
+[Unit]
+Description=HammerDeck: fix scrambled-screen glitches on Intel graphics
+ConditionPathExists=!/var/lib/hammerdeck/intel-display-fix.done
+After=systemd-udev-settle.service rpm-ostreed.service
+Wants=rpm-ostreed.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/hammerdeck/intel-display-fix
+SELinuxContext=system_u:unconfined_r:unconfined_t:s0
+
+[Install]
+WantedBy=multi-user.target
