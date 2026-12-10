@@ -5,7 +5,7 @@ the boot screen's own layers (build_files/branding/plymouth/*.png) so the menu l
 like the boot screen: dark stone, red neon, the anvil and the HAMMERDECK title.
 
 Writes into system_files/usr/share/hammerdeck/es-de/hammerdeck-es-de/:
-  images/background.jpg        dark cracked stone (make_bootscreen.background)
+  images/background.png        true black (OLED: those pixels stay off)
   images/overlay-system.png    neon band behind the system carousel
   images/overlay-list.png      neon panels for the list layout
   images/overlay-grid.png      neon panels for the cover grid layout
@@ -41,7 +41,7 @@ THEME = os.path.join(ROOT, "system_files", "usr", "share", "hammerdeck", "es-de"
 W, H = 2560, 1440                 # overlays: sharp on 1080p and 1440p, fine on 4K
 RED = np.array([255, 38, 38], np.float32) / 255
 CORE = np.array([255, 214, 210], np.float32) / 255
-FILL = np.array([12, 7, 8], np.float32) / 255
+FILL = np.array([0, 0, 0], np.float32)   # panel fills: true black (OLED)
 SR = 44100
 
 
@@ -237,15 +237,15 @@ def splash(L):
 
 
 def background():
-    # the stone the boot screen used to have (it's black now); drawn by make_bootscreen
-    import sys
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import make_bootscreen as bs
-    bg = bs.background()
-    path = os.path.join(THEME, "images", "background.jpg")
+    # true black, so an OLED screen switches those pixels off (it used to be the dark
+    # stone from make_bootscreen.background); ES-DE stretches it to the screen
+    path = os.path.join(THEME, "images", "background.png")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    bg.save(path, quality=90, optimize=True)
-    print(f"images/background.jpg: {bg.size[0]}x{bg.size[1]}, {os.path.getsize(path) / 1e3:.0f} kB")
+    Image.new("RGB", (16, 9), (0, 0, 0)).save(path, optimize=True)
+    old = os.path.join(THEME, "images", "background.jpg")
+    if os.path.exists(old):
+        os.remove(old)
+    print("images/background.png: black")
 
 
 # ---------------------------------------------------------------- sounds

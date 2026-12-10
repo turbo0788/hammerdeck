@@ -1,6 +1,6 @@
 <!--
     HammerDeck theme for ES-DE (Retro Mode's game menu)
-    Dark stone and red neon, like the HammerDeck boot screen.
+    True black and red neon, like the HammerDeck boot screen.
 
     Artwork and sounds: branding/make_esde_theme.py in the HammerDeck repo.
     System logos, console pictures, system facts and the Exo 2 font are read at run
@@ -34,7 +34,7 @@
             <image name="background">
                 <pos>0 0</pos>
                 <size>1 1</size>
-                <path>./images/background.jpg</path>
+                <path>./images/background.png</path>
                 <zIndex>0</zIndex>
             </image>
             <clock name="clock">

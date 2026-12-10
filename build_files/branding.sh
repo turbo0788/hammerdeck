@@ -61,6 +61,18 @@ cat > /usr/share/wallpapers/HammerDeck/metadata.json <<'EOF'
     }
 }
 EOF
+# The default (above) is the true-black OLED version; the same art on dark stone is
+# in the wallpaper picker as "HammerDeck Stone"
+install -Dm644 "$B/wallpaper-stone.png" /usr/share/wallpapers/HammerDeckStone/contents/images/3840x2160.png
+cat > /usr/share/wallpapers/HammerDeckStone/metadata.json <<'EOF'
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "HammerDeck" }],
+        "Id": "HammerDeckStone",
+        "Name": "HammerDeck Stone"
+    }
+}
+EOF
 # The earlier artwork stays available in the wallpaper picker as "HammerDeck Classic"
 install -Dm644 "$B/wallpaper-classic.png" /usr/share/wallpapers/HammerDeckClassic/contents/images/3840x2160.png
 cat > /usr/share/wallpapers/HammerDeckClassic/metadata.json <<'EOF'

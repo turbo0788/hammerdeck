@@ -3,9 +3,11 @@
 anvil and HAMMERDECK on dark stone, with faint circuit traces running out from the
 anvil and embers drifting up. Drawn at full size, nothing is scaled up.
 
-Writes build_files/branding/wallpaper.png (desktop, lock screen and login screen).
-The previous artwork is kept as wallpaper-classic.png ("HammerDeck Classic" in the
-wallpaper picker).
+Writes build_files/branding/wallpaper.png (desktop, lock screen and login screen):
+the OLED version, pure black (0,0,0) everywhere except the emblem, its glow, thin
+circuit lines and embers, so most pixels of an OLED screen stay switched off. Also
+writes wallpaper-stone.png, the same art on dark stone ("HammerDeck Stone" in the
+wallpaper picker). The first artwork is kept as wallpaper-classic.png.
 
     HD_ORBITRON=/path/Orbitron[wght].ttf HD_ROBOTO=/path/Roboto[wdth,wght].ttf \\
         python3 branding/make_wallpaper.py
@@ -26,6 +28,7 @@ import make_bootscreen as bs  # noqa: E402
 
 W, H = bs.W, bs.H
 OUT = os.path.join(bs.ROOT, "build_files", "branding", "wallpaper.png")
+OUT_STONE = os.path.join(bs.ROOT, "build_files", "branding", "wallpaper-stone.png")
 rng = np.random.default_rng(21)
 CX, CY = W / 2, 860          # middle of the anvil
 
@@ -118,8 +121,21 @@ def add(rgb, intensity, color, k=1.0):
     return rgb + intensity[..., None] * np.array(color, np.float32) * k
 
 
-def main():
-    rgb = stone()
+def black():
+    """OLED background: true black, with only a tight red glow behind the anvil that
+    fades out completely (no vignette, no haze over the rest of the screen)."""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    glow = np.exp(-(((xx - CX) / (W * 0.16)) ** 2 + ((yy - CY) / (H * 0.24)) ** 2))
+    glow = np.clip(glow - 0.04, 0, None) / 0.96          # reaches exactly 0
+    return glow[..., None] * np.array([40, 3, 5], np.float32)
+
+
+def render(oled):
+    global rng
+    rng = np.random.default_rng(21)
+    rgb = black() if oled else stone()
+    if oled:
+        stone()                       # same random sequence, so the same circuits and embers
     lines, lit = circuits()
     rgb = add(rgb, cv2.GaussianBlur(lines, (0, 0), 1.0), (90, 14, 16), 0.5)
     rgb = add(rgb, cv2.GaussianBlur(lit, (0, 0), 6), (255, 40, 30), 0.25)
@@ -136,12 +152,20 @@ def main():
     rgb = over(rgb, t)
 
     soft, sharp = embers()
-    rgb = add(rgb, soft, (255, 90, 30), 0.55)
+    # on black, the soft out-of-focus embers would light up big round patches: dimmer
+    rgb = add(rgb, soft, (255, 90, 30), 0.3 if oled else 0.55)
     rgb = add(rgb, sharp, (255, 170, 90), 1.0)
 
-    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
-    img.save(OUT, optimize=True)
-    print("wrote", os.path.normpath(OUT), f"{os.path.getsize(OUT) / 1e6:.1f} MB")
+    rgb = np.clip(rgb, 0, 255)
+    if oled:
+        rgb[rgb.max(axis=2) < 3] = 0  # near-black left by blurs: switched off too
+    return Image.fromarray(rgb.astype(np.uint8))
+
+
+def main():
+    for oled, out in ((True, OUT), (False, OUT_STONE)):
+        render(oled).save(out, optimize=True)
+        print("wrote", os.path.normpath(out), f"{os.path.getsize(out) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":
