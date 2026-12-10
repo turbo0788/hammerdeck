@@ -59,12 +59,6 @@ fi
 # have it; their own layout changes afterwards are never touched.
 [[ -x /usr/libexec/hammerdeck/desktop-dock ]] && /usr/libexec/hammerdeck/desktop-dock &
 
-# Copies of HammerDeck's own widgets or desktop theme in the home folder (left by
-# testing) would hide the updated ones in the system: remove them.
-for d in "$HOME"/.local/share/plasma/plasmoids/org.hammerdeck.* "$HOME/.local/share/plasma/desktoptheme/hammerdeck"; do
-    [[ -d "$d" && -d "/usr/share/${d#"$HOME"/.local/share/}" ]] && rm -rf "$d"
-done
-
 # OLED screens: screen off when idle and a slowly drifting wallpaper (once per
 # user; in the background, it waits for the desktop to be up)
 [[ -x /usr/libexec/hammerdeck/oled-care ]] && /usr/libexec/hammerdeck/oled-care &
