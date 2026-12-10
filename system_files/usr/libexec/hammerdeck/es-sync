@@ -8,7 +8,8 @@ or by hand. It adds three systems of its own to ES-DE:
   nonsteam    "PC Games"        the non-Steam games in Steam's library: games from
                                 the Windows Game Installer, Heroic/Lutris games added
                                 to Steam, and so on
-  hammerdeck  "HammerDeck"      Game Mode, Desktop, Restart, Power Off, Scrape Game Art
+  hammerdeck  "HammerDeck"      Game Mode, Desktop, Restart, Power Off, Scrape Game Art,
+                                Game Options
 
 Each game is a small file under <RetroDECK home>/roms/<system>/ holding its Steam id;
 the name of the file is the name ES-DE shows. Artwork is linked from Steam's own
@@ -69,6 +70,7 @@ TOOLS = {  # file name -> action for es-launch
     "Restart": "reboot",
     "Power Off": "poweroff",
     "Scrape Game Art": "scrape",   # hammerdeck-scraper, in the background
+    "Game Options": "options",     # game-options: per-console options menu
 }
 
 
@@ -207,6 +209,49 @@ def sync_system(roms, media, system, ext, entries):
     return len(entries)
 
 
+def wide_genesis():
+    """Game Options' Genesis "Widescreen" picture: ES-DE's genesis and megadrive
+    systems, copied from RetroDECK's own list with Genesis Plus GX Wide first (the
+    default emulator), so all Genesis games start in the widescreen core."""
+    state = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"),
+                         "hammerdeck/game-options.json")
+    try:
+        with open(state) as f:
+            if json.load(f).get("genesis", {}).get("picture") != "widescreen":
+                return []
+    except (OSError, ValueError):
+        return []
+    import subprocess
+    try:
+        loc = subprocess.run(["flatpak", "info", "--show-location", "net.retrodeck.retrodeck"],
+                             capture_output=True, text=True, timeout=20).stdout.strip()
+        root = ET.parse(os.path.join(loc, "files/retrodeck/components/es-de/share/es-de/resources/"
+                                          "systems/linux/es_systems.xml")).getroot()
+    except Exception as e:
+        print(f"Genesis widescreen: RetroDECK's system list not found ({e})", file=sys.stderr)
+        return []
+    out = []
+    for sysel in root.findall("system"):
+        if sysel.findtext("name") not in ("genesis", "megadrive"):
+            continue
+        cmds = sysel.findall("command")
+        wide = [c for c in cmds if c.get("label") == "Genesis Plus GX Wide"]
+        if not wide:
+            continue
+        for c in cmds:
+            sysel.remove(c)
+        pos = list(sysel).index(sysel.find("extension")) + 1
+        for i, c in enumerate(wide + [c for c in cmds if c not in wide]):
+            c.tail = "\n        "
+            sysel.insert(pos + i, c)
+        sysel.text = "\n        "
+        for ch in sysel:
+            ch.tail = "\n        "
+        list(sysel)[-1].tail = "\n    "
+        out.append("    " + ET.tostring(sysel, encoding="unicode").rstrip())
+    return out
+
+
 def write_systems(home):
     """ES-DE custom systems file. RetroDECK links its ES-DE config folder to this one."""
     d = os.path.join(home, "ES-DE/custom_systems")
@@ -227,6 +272,7 @@ def write_systems(home):
                  f"        <platform>{'pc' if name != 'hammerdeck' else ''}</platform>",
                  f"        <theme>{theme}</theme>",
                  "    </system>"]
+    ours += wide_genesis()
     ours.append("    " + end)
     block = "\n".join(ours)
     try:

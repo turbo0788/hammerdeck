@@ -268,6 +268,24 @@ Not fixable in software: the Dell firmware's own ~8 s. In the BIOS setup (F2 at 
 - **Add a system package:** add it to the `dnf5 install` line in `build.sh`.
 - **Updates:** see Updates below. The image also rebuilds daily, picking up Bazzite's and Fedora's fixes.
 
+### Game Options (Retro Mode)
+
+Batocera-style options per console, in Retro Mode's **HammerDeck** menu (**Game Options**) or the
+app menu. Works with a controller: pick a console, then ◀ ▶ to change. Changes apply the next
+time a game starts.
+
+| Option | Consoles |
+|---|---|
+| Picture: Original, Stretch, or Widescreen (a real 16:9 hack) | Widescreen: N64, PlayStation, Dreamcast, PS2, GameCube/Wii, Genesis. Stretch: most others |
+| Borders beside 4:3 games | SNES, N64, Genesis, Master System, PlayStation |
+| Look: Sharp pixels, Smooth, CRT scanlines | All RetroArch consoles |
+| Rewind, Resume where you left off | Most RetroArch consoles |
+| Swap A/B buttons (Nintendo layout) | NES, SNES, N64, Game Boy family |
+
+Genesis widescreen switches to the Genesis Plus GX Wide emulator, from the next Retro Mode start.
+From a terminal: `/usr/libexec/hammerdeck/game-options list` and `... set snes look crt`.
+To delete a game from the game menu: highlight it, Select → Edit this game's metadata → Delete.
+
 ## Updates
 
 **HammerDeck Update** (in the app menu, under System) is the one-click updater:

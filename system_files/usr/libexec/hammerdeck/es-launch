@@ -3,7 +3,7 @@
 # RetroDECK flatpak and calls this on the host with flatpak-spawn --host.
 #
 #   es-launch <file>   the file holds "steam <game id> [<short app id>]" or one of
-#                      gamemode | desktop | reboot | poweroff | scrape
+#                      gamemode | desktop | reboot | poweroff | scrape | options
 #
 # On the KDE desktop (RetroDECK opened from the app menu or Steam's desktop
 # client), everything stays on the desktop: Steam games start in the desktop
@@ -31,6 +31,17 @@ fi
 
 # The KDE desktop is running: ES-DE is a window on it, not the Retro Mode session.
 on_desktop() { pgrep -u "$(id -u)" -x plasmashell >/dev/null; }
+
+# Game Options: the per-console options menu, full screen over ES-DE; ES-DE waits
+# for it like for a game. In Retro Mode (Gamescope) it runs as an X11 window.
+if [[ "$what" == options ]]; then
+    if on_desktop; then
+        /usr/libexec/hammerdeck/game-options
+    else
+        GDK_BACKEND=x11 /usr/libexec/hammerdeck/game-options
+    fi
+    exit 0
+fi
 
 # Retro Mode's session goes to the desktop when ES-DE quits, unless this note is
 # fresh (see sessions.d/hammerdeck-retro): we're switching somewhere ourselves.

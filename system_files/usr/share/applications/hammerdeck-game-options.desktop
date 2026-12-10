@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Game Options
+GenericName=Retro game settings
+Comment=Widescreen, borders, CRT look, rewind and more for each retro console
+Exec=/usr/libexec/hammerdeck/game-options
+Icon=input-gaming
+Terminal=false
+Categories=Game;Settings;
+Keywords=retro;emulator;widescreen;retrodeck;retroarch;

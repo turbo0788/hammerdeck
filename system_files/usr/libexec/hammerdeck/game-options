@@ -1,0 +1,778 @@
+#!/usr/bin/python3
+"""HammerDeck Game Options: Batocera-style options per console for Retro Mode.
+
+A full-screen menu that works with a controller (or keyboard): pick a console, then
+change its options. Each change is written straight into the emulator's own settings,
+so it applies the next time a game starts.
+
+    game-options                     the menu (Retro Mode starts it from ES-DE's
+                                     HammerDeck menu; also in the app menu)
+    game-options <console>           the menu, opened at one console (e.g. snes)
+    game-options list                every console and its current options (JSON)
+    game-options set <console> <option> <value>
+
+Options (only where the console's emulator supports them):
+  picture    Original (as the console showed it), Stretch to fill, or Widescreen:
+             a real 16:9 hack where the emulator has one (N64, PS1, Dreamcast, PS2,
+             GameCube/Wii, Genesis), which shows more of the game world. Hacks vary
+             per game: some show glitches at the edges.
+  borders    decorative borders beside 4:3 games (RetroDECK's Pegasus set)
+  look       Sharp pixels, Smooth, or CRT (scanlines; the crt-easymode shader)
+  rewind     hold a button to rewind (RetroArch's rewind)
+  autosave   saves the game's state when quitting and resumes there next time
+  swap       swaps A/B (and X/Y): Nintendo layout on an Xbox-style controller
+
+How: RetroArch consoles get content-directory overrides (config/<core>/<folder>.cfg,
+remaps/<core>/<folder>.rmp, config/<core>/<folder>.slangp), written for the console's
+ROM folder and every subfolder in it (RetroArch picks the file named after the
+game's own folder). Widescreen hacks are core options in retroarch-core-options.cfg.
+Genesis widescreen switches to the Genesis Plus GX Wide core (es-sync puts it first
+in ES-DE's custom systems, read when Retro Mode starts). PS2: PCSX2.ini. GameCube and
+Wii: Dolphin's GFX.ini. Only the settings named here are touched.
+"""
+import json
+import os
+import re
+import sys
+import threading
+import time
+
+HOME = os.path.expanduser("~")
+RD = os.path.join(HOME, ".var/app/net.retrodeck.retrodeck/config")
+RD_JSON = os.path.join(RD, "retrodeck/retrodeck.json")
+RA = os.path.join(RD, "retroarch")
+RA_CFG = os.path.join(RA, "retroarch.cfg")
+RA_CONF = os.path.join(RA, "config")
+CORE_OPTS = os.path.join(RA, "retroarch-core-options.cfg")
+PCSX2_INI = os.path.join(RD, "PCSX2/inis/PCSX2.ini")
+DOLPHIN_GFX = os.path.join(RD, "dolphin-emu/GFX.ini")
+STATE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"),
+                     "hammerdeck/game-options.json")
+
+PICTURE = [("original", "Original"), ("stretch", "Stretch to fill"), ("widescreen", "Widescreen")]
+LOOK = [("sharp", "Sharp pixels"), ("smooth", "Smooth"), ("crt", "CRT scanlines")]
+ONOFF = [("off", "Off"), ("on", "On")]
+LABELS = {"picture": "Picture", "borders": "Borders", "look": "Look", "rewind": "Rewind",
+          "autosave": "Resume where you left off", "swap": "Swap A/B buttons"}
+HELP = {
+    "picture": "Widescreen shows more of the game world on a 16:9 screen; some games glitch at the edges.",
+    "borders": "Decorative art beside the picture instead of black bars. Only with the Original picture.",
+    "look": "CRT adds scanlines like an old TV.",
+    "rewind": "Hold the rewind button (RetroArch hotkey) to go back a few seconds.",
+    "autosave": "Saves where you are when you quit the game, and starts from there next time.",
+    "swap": "For Nintendo games on an Xbox-style controller: the buttons in the same places as the original.",
+}
+
+# RetroDECK's border settings (its "borders" preset), by console
+BORDER = {
+    "snes": ("snes87.cfg", {"input_overlay_aspect_adjust_landscape": "0.305000",
+                            "input_overlay_scale_landscape": "1.050000"}),
+    "n64": ("N64.cfg", {"input_overlay_aspect_adjust_landscape": "0.145000"}),
+    "genesis": ("genesis.cfg", {"input_overlay_aspect_adjust_landscape": "0.100000",
+                                "input_overlay_scale_landscape": "1.040000"}),
+    "mastersystem": ("mastersystem.cfg", {"input_overlay_aspect_adjust_landscape": "0.100000",
+                                          "input_overlay_scale_landscape": "1.040000"}),
+    "psx": ("psx.cfg", {"input_overlay_aspect_adjust_landscape": "0.120000",
+                        "input_overlay_scale_landscape": "1.040000"}),
+}
+BORDER_KEYS = ["input_overlay", "input_overlay_enable", "input_overlay_aspect_adjust_landscape",
+               "input_overlay_scale_landscape"]
+# RetroDECK's A/B (X/Y) swap for RetroArch remaps
+SWAP4 = {"input_player1_a_btn": "0", "input_player1_b_btn": "8",
+         "input_player1_x_btn": "1", "input_player1_y_btn": "9"}
+SWAP2 = {"input_player1_a_btn": "0", "input_player1_b_btn": "8"}
+
+# id, name, ROM folders, RetroArch core folders, options, extras
+CONSOLES = [
+    dict(id="nes", name="NES", dirs=["nes"], cores=["Mesen"],
+         opts=["picture", "look", "rewind", "autosave", "swap"], swap=SWAP2),
+    dict(id="snes", name="Super Nintendo", dirs=["snes"], cores=["Snes9x"],
+         opts=["picture", "borders", "look", "rewind", "autosave", "swap"], swap=SWAP4),
+    dict(id="n64", name="Nintendo 64", dirs=["n64"], cores=["Mupen64Plus-Next"],
+         opts=["picture", "borders", "look", "autosave", "swap"], swap=SWAP4,
+         wide={"mupen64plus-aspect": ("16:9 adjusted", "4:3")}),
+    dict(id="gb", name="Game Boy / Color", dirs=["gb", "gbc"], cores=["Gambatte"],
+         opts=["look", "rewind", "autosave", "swap"], swap=SWAP2),
+    dict(id="gba", name="Game Boy Advance", dirs=["gba"], cores=["mGBA"],
+         opts=["look", "rewind", "autosave", "swap"], swap=SWAP4),
+    dict(id="genesis", name="Genesis / Mega Drive", dirs=["genesis", "megadrive"],
+         cores=["Genesis Plus GX", "Genesis Plus GX Wide"],
+         opts=["picture", "borders", "look", "rewind", "autosave"], wide_core=True),
+    dict(id="mastersystem", name="Master System", dirs=["mastersystem"], cores=["Genesis Plus GX"],
+         opts=["picture", "borders", "look", "rewind", "autosave"]),
+    dict(id="psx", name="PlayStation", dirs=["psx"], cores=["SwanStation"],
+         opts=["picture", "borders", "look", "autosave"],
+         wide={"swanstation_GPU_WidescreenHack": ("true", "false"),
+               "swanstation_Display_AspectRatio": ("16:9", "Auto")}),
+    dict(id="dreamcast", name="Dreamcast", dirs=["dreamcast"], cores=["Flycast"],
+         opts=["picture", "look", "autosave"], pictures=["original", "widescreen"],
+         wide={"reicast_widescreen_hack": ("enabled", "disabled"),
+               "reicast_widescreen_cheats": ("enabled", "disabled")}),
+    dict(id="ps2", name="PlayStation 2", dirs=["ps2"], cores=[], opts=["picture"], kind="pcsx2"),
+    dict(id="gc", name="GameCube / Wii", dirs=["gc", "wii"], cores=[], opts=["picture"], kind="dolphin"),
+]
+BY_ID = {c["id"]: c for c in CONSOLES}
+
+
+# ------------------------------------------------------------------ files
+def read_cfg(path):
+    """RetroArch key = "value" file -> dict."""
+    out = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                m = re.match(r'\s*([^#=\s]+)\s*=\s*"?(.*?)"?\s*$', line)
+                if m:
+                    out[m.group(1)] = m.group(2)
+    except OSError:
+        pass
+    return out
+
+
+def write_cfg(path, set_=None, remove=()):
+    """Set and remove keys in a RetroArch cfg file, keeping every other line. A file
+    left empty is deleted."""
+    set_ = dict(set_ or {})
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        lines = []
+    out, done = [], set()
+    for line in lines:
+        m = re.match(r'\s*([^#=\s]+)\s*=', line)
+        k = m.group(1) if m else None
+        if k in remove and k not in set_:
+            continue
+        if k in set_:
+            if k in done:
+                continue
+            out.append(f'{k} = "{set_[k]}"')
+            done.add(k)
+            continue
+        out.append(line)
+    for k, v in set_.items():
+        if k not in done:
+            out.append(f'{k} = "{v}"')
+    if not any(l.strip() for l in out):
+        if os.path.exists(path):
+            os.remove(path)
+            try:
+                os.rmdir(os.path.dirname(path))     # only if nothing else is in it
+            except OSError:
+                pass
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".hd-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    os.replace(tmp, path)
+
+
+def ini_get(path, section, key):
+    sec = None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                s = line.strip()
+                if s.startswith("[") and s.endswith("]"):
+                    sec = s[1:-1]
+                elif sec == section and "=" in s and s.split("=", 1)[0].strip() == key:
+                    return s.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return None
+
+
+def ini_set(path, section, values):
+    """Set keys in one [section] of an INI file (Qt/PCSX2/Dolphin style "Key = Value"),
+    keeping everything else."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        lines = []
+    out, sec, done, seen = [], None, set(), False
+
+    def flush():
+        for k, v in values.items():
+            if k not in done:
+                out.append(f"{k} = {v}")
+                done.add(k)
+
+    for line in lines:
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            if sec == section:
+                flush()
+            sec = s[1:-1]
+            seen = seen or sec == section
+            out.append(line)
+            continue
+        if sec == section and "=" in s:
+            k = s.split("=", 1)[0].strip()
+            if k in values:
+                out.append(f"{k} = {values[k]}")
+                done.add(k)
+                continue
+        out.append(line)
+    if sec == section:
+        flush()
+    if not seen:
+        out += ["", f"[{section}]"]
+        flush()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".hd-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    os.replace(tmp, path)
+
+
+def load_state():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(st):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE + ".tmp", "w") as f:
+        json.dump(st, f, indent=1, sort_keys=True)
+    os.replace(STATE + ".tmp", STATE)
+
+
+def expand(p):
+    p = p.strip('"')
+    if p.startswith("~"):
+        p = HOME + p[1:]
+    if p.startswith("/var/config/"):        # RetroDECK's path inside the flatpak
+        p = os.path.join(RD, p[len("/var/config/"):])
+    return p
+
+
+def rom_root():
+    try:
+        with open(RD_JSON) as f:
+            p = json.load(f).get("paths", {}).get("roms_path")
+        if p:
+            return p
+    except (OSError, ValueError):
+        pass
+    return os.path.join(HOME, "retrodeck/roms")
+
+
+def content_dirs(c):
+    """The folder names RetroArch uses for content-directory overrides: each ROM
+    folder of the console and every subfolder in it."""
+    names = []
+    root = rom_root()
+    for d in c["dirs"]:
+        if d not in names:
+            names.append(d)
+        top = os.path.join(root, d)
+        for dirpath, dirnames, _ in os.walk(top):
+            dirnames[:] = [x for x in dirnames if not x.startswith(".")]
+            for x in dirnames:
+                if x not in names:
+                    names.append(x)
+    return names
+
+
+def game_count(c):
+    n = 0
+    root = rom_root()
+    for d in c["dirs"]:
+        for dirpath, dirnames, files in os.walk(os.path.join(root, d)):
+            n += sum(1 for f in files if not f.startswith(".") and f not in ("systeminfo.txt",)
+                     and not f.endswith((".txt", ".xml", ".srm", ".sav")))
+    return n
+
+
+def ra_settings():
+    return read_cfg(RA_CFG)
+
+
+def overlay_dir():
+    d = ra_settings().get("overlay_directory", "~/retrodeck/borders/retroarch")
+    return os.path.join(expand(d), "overlays/borders/pegasus")
+
+
+def crt_shader():
+    d = expand(ra_settings().get("video_shader_dir", "~/retrodeck/shaders/retroarch/shaders"))
+    for rel in ("shaders_slang/crt/crt-easymode.slangp", "shaders_slang/crt/crt-geom.slangp"):
+        p = os.path.join(d, rel)
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def main_cfg(c, core=None):
+    core = core or c["cores"][0]
+    return os.path.join(RA_CONF, core, c["dirs"][0] + ".cfg")
+
+
+# ------------------------------------------------------------------ get / set
+def get(c, opt):
+    kind = c.get("kind", "retroarch")
+    st = load_state()
+    if kind == "pcsx2":
+        wide = ini_get(PCSX2_INI, "EmuCore", "EnableWideScreenPatches") == "true"
+        ar = ini_get(PCSX2_INI, "EmuCore/GS", "AspectRatio") or ""
+        return "widescreen" if wide and ar == "16:9" else "stretch" if ar == "Stretch" else "original"
+    if kind == "dolphin":
+        hack = (ini_get(DOLPHIN_GFX, "Settings", "wideScreenHack") or "").lower() == "true"
+        ar = ini_get(DOLPHIN_GFX, "Settings", "AspectRatio") or "0"
+        return "widescreen" if hack and ar == "1" else "stretch" if ar == "3" else "original"
+    cfg = read_cfg(main_cfg(c))
+    if opt == "picture":
+        if c.get("wide_core"):
+            if st.get(c["id"], {}).get("picture") == "widescreen":
+                return "widescreen"
+        elif c.get("wide"):
+            opts = read_cfg(CORE_OPTS)
+            k, (on, _) = next(iter(c["wide"].items()))
+            if opts.get(k) == on:
+                return "widescreen"
+        return "stretch" if cfg.get("aspect_ratio_index") == "24" else "original"
+    if opt == "borders":
+        return "on" if cfg.get("input_overlay_enable") == "true" else "off"
+    if opt == "look":
+        if os.path.exists(os.path.join(RA_CONF, c["cores"][0], c["dirs"][0] + ".slangp")):
+            return "crt"
+        return "smooth" if cfg.get("video_smooth") == "true" else "sharp"
+    if opt == "rewind":
+        return "on" if cfg.get("rewind_enable") == "true" else "off"
+    if opt == "autosave":
+        return "on" if cfg.get("savestate_auto_save") == "true" else "off"
+    if opt == "swap":
+        rmp = read_cfg(os.path.join(RA_CONF, "remaps", c["cores"][0], c["dirs"][0] + ".rmp"))
+        return "on" if rmp.get("input_player1_a_btn") == "0" else "off"
+    return None
+
+
+def choices(c, opt):
+    if opt == "picture":
+        allowed = c.get("pictures") or (["original", "stretch", "widescreen"]
+                                        if c.get("wide") or c.get("wide_core") or c.get("kind")
+                                        else ["original", "stretch"])
+        return [p for p in PICTURE if p[0] in allowed]
+    if opt == "look":
+        return LOOK if crt_shader() else LOOK[:2]
+    return ONOFF
+
+
+def each_cfg(c, set_=None, remove=()):
+    for core in c["cores"]:
+        for d in content_dirs(c):
+            write_cfg(os.path.join(RA_CONF, core, d + ".cfg"), set_, remove)
+
+
+def set_(c, opt, val):
+    """Apply one option. Returns a note for the user (or "")."""
+    kind = c.get("kind", "retroarch")
+    if opt not in c["opts"] or val not in [k for k, _ in choices(c, opt)]:
+        raise ValueError(f"{c['id']}: no option {opt}={val}")
+    if kind == "pcsx2":
+        ini_set(PCSX2_INI, "EmuCore", {"EnableWideScreenPatches": "true" if val == "widescreen" else "false"})
+        ini_set(PCSX2_INI, "EmuCore/GS", {"AspectRatio": {"widescreen": "16:9", "stretch": "Stretch"}
+                                          .get(val, "Auto 4:3/3:2")})
+        return ""
+    if kind == "dolphin":
+        ini_set(DOLPHIN_GFX, "Settings", {"wideScreenHack": "True" if val == "widescreen" else "False",
+                                          "AspectRatio": {"widescreen": "1", "stretch": "3"}.get(val, "0")})
+        return ""
+    note = ""
+    if opt == "picture":
+        st = load_state()
+        if c.get("wide_core"):
+            old = st.get(c["id"], {}).get("picture")
+            st.setdefault(c["id"], {})["picture"] = val
+            save_state(st)
+            if (old == "widescreen") != (val == "widescreen"):
+                note = "Switches emulator: takes effect the next time Retro Mode starts."
+        if c.get("wide"):
+            opts = {k: (on if val == "widescreen" else off) for k, (on, off) in c["wide"].items()}
+            write_cfg(CORE_OPTS, opts)
+        if val == "stretch":
+            each_cfg(c, {"aspect_ratio_index": "24"})
+        else:
+            each_cfg(c, remove=["aspect_ratio_index"])
+        if val != "original" and "borders" in c["opts"]:
+            each_cfg(c, remove=BORDER_KEYS)     # borders only fit the original picture
+    elif opt == "borders":
+        if val == "on":
+            name, extra = BORDER[c["id"]]
+            ov = os.path.join(overlay_dir(), name)
+            if not os.path.exists(ov):
+                return "No border pictures found for this console."
+            each_cfg(c, dict({"input_overlay": ov, "input_overlay_enable": "true"}, **extra))
+            if get(c, "picture") != "original":
+                set_(c, "picture", "original")
+                note = "Picture set back to Original (borders need it)."
+        else:
+            each_cfg(c, remove=BORDER_KEYS)
+    elif opt == "look":
+        sh = crt_shader()
+        for core in c["cores"]:
+            for d in content_dirs(c):
+                p = os.path.join(RA_CONF, core, d + ".slangp")
+                if val == "crt" and sh:
+                    os.makedirs(os.path.dirname(p), exist_ok=True)
+                    with open(p, "w") as f:
+                        f.write(f'#reference "{sh}"\n')
+                elif os.path.exists(p):
+                    os.remove(p)
+                    try:
+                        os.rmdir(os.path.dirname(p))
+                    except OSError:
+                        pass
+        if val == "smooth":
+            each_cfg(c, {"video_smooth": "true"})
+        else:
+            each_cfg(c, remove=["video_smooth"])
+    elif opt == "rewind":
+        if val == "on":
+            each_cfg(c, {"rewind_enable": "true"})
+        else:
+            each_cfg(c, remove=["rewind_enable"])
+    elif opt == "autosave":
+        if val == "on":
+            each_cfg(c, {"savestate_auto_save": "true", "savestate_auto_load": "true"})
+        else:
+            each_cfg(c, remove=["savestate_auto_save", "savestate_auto_load"])
+    elif opt == "swap":
+        keys = c.get("swap", SWAP4)
+        for core in c["cores"]:
+            for d in content_dirs(c):
+                p = os.path.join(RA_CONF, "remaps", core, d + ".rmp")
+                if val == "on":
+                    write_cfg(p, keys)
+                else:
+                    write_cfg(p, remove=list(keys))
+    return note
+
+
+def snapshot():
+    out = []
+    for c in CONSOLES:
+        out.append({"id": c["id"], "name": c["name"], "games": game_count(c),
+                    "options": {o: get(c, o) for o in c["opts"]}})
+    return out
+
+
+def retroarch_running():
+    import subprocess
+    r = subprocess.run(["pgrep", "-x", "retroarch"], capture_output=True)
+    return r.returncode == 0
+
+
+# ------------------------------------------------------------------ the menu
+def run_ui(start=None):
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    CSS = b"""
+    window, .root { background: #000000; }
+    .title { color: #ff2a2a; font-weight: 800; letter-spacing: 6px;
+             text-shadow: 0 0 18px rgba(255,42,42,0.75); }
+    .sub { color: #a89c9a; }
+    .row { padding: 14px 28px; border-radius: 14px; border: 2px solid transparent; }
+    .row.sel { border-color: #ff2a2a; background: rgba(255,42,42,0.10);
+               box-shadow: 0 0 22px rgba(255,42,42,0.45); }
+    .name { color: #ece4e2; }
+    .row.sel .name { color: #ffffff; }
+    .count, .hint { color: #a89c9a; }
+    .value { color: #ff5a4a; font-weight: 700; }
+    .row.sel .value { color: #ffffff; }
+    .arrow { color: #ff2a2a; }
+    .help { color: #a89c9a; }
+    .note { color: #ff8a3d; }
+    .footer { color: #a89c9a; }
+    """
+
+    class App:
+        def __init__(self, app):
+            self.app = app
+            self.win = Gtk.ApplicationWindow(application=app, title="Game Options")
+            self.win.set_decorated(False)
+            self.win.add_css_class("root")
+            prov = Gtk.CssProvider()
+            prov.load_from_data(CSS)
+            Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
+                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.page = "consoles"
+            self.sel = 0
+            self.console = None
+            self.consoles = [c for c in CONSOLES]
+            self.counts = {c["id"]: game_count(c) for c in CONSOLES}
+            # consoles with games first, in the list's order
+            self.consoles.sort(key=lambda c: self.counts[c["id"]] == 0)
+            self.note = ""
+            self.last_pad = 0.0
+
+            self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            self.win.set_child(self.box)
+            key = Gtk.EventControllerKey()
+            key.connect("key-pressed", self.on_key)
+            self.win.add_controller(key)
+            self.win.fullscreen()
+            self.win.present()
+            if start in BY_ID:               # game-options <console>: open at that console
+                self.console, self.page = BY_ID[start], "options"
+            GLib.idle_add(self.render)
+            threading.Thread(target=self.pad_thread, daemon=True).start()
+
+        # sizes follow the screen (designed for 1080 lines)
+        def scale(self):
+            h = self.win.get_height() or 1080
+            return max(0.6, h / 1080)
+
+        def label(self, text, cls, size, xalign=0.0):
+            l = Gtk.Label(label=text, xalign=xalign)
+            l.add_css_class(cls)
+            l.set_markup(f'<span size="{int(size * self.scale() * 1024)}">{GLib.markup_escape_text(text)}</span>')
+            return l
+
+        def clear(self):
+            while (ch := self.box.get_first_child()) is not None:
+                self.box.remove(ch)
+
+        def items(self):
+            return self.consoles if self.page == "consoles" else self.console["opts"]
+
+        def render(self):
+            self.clear()
+            s = self.scale()
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=int(10 * s))
+            outer.set_margin_top(int(60 * s))
+            outer.set_margin_start(int(160 * s))
+            outer.set_margin_end(int(160 * s))
+            outer.set_vexpand(True)
+            self.box.append(outer)
+            if self.page == "consoles":
+                outer.append(self.label("GAME OPTIONS", "title", 46))
+                outer.append(self.label("Pick a console", "sub", 20))
+            else:
+                outer.append(self.label(self.console["name"].upper(), "title", 46))
+                outer.append(self.label("Changes apply the next time a game starts", "sub", 20))
+            spacer = Gtk.Box()
+            spacer.set_size_request(-1, int(24 * s))
+            outer.append(spacer)
+
+            items = self.items()
+            # scroll window of rows around the selection
+            per = 8 if self.page == "consoles" else 7
+            first = max(0, min(self.sel - per // 2, len(items) - per))
+            for i in range(first, min(len(items), first + per)):
+                row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=int(20 * s))
+                row.add_css_class("row")
+                if i == self.sel:
+                    row.add_css_class("sel")
+                if self.page == "consoles":
+                    c = items[i]
+                    n = self.counts[c["id"]]
+                    name = self.label(c["name"], "name", 26)
+                    name.set_hexpand(True)
+                    row.append(name)
+                    row.append(self.label(f"{n} games" if n else "no games", "count", 20))
+                else:
+                    opt = items[i]
+                    name = self.label(LABELS[opt], "name", 26)
+                    name.set_hexpand(True)
+                    row.append(name)
+                    val = get(self.console, opt)
+                    text = dict(choices(self.console, opt)).get(val, val or "?")
+                    row.append(self.label("◀", "arrow", 22))
+                    v = self.label(text, "value", 24, 0.5)
+                    v.set_size_request(int(300 * s), -1)
+                    row.append(v)
+                    row.append(self.label("▶", "arrow", 22))
+                outer.append(row)
+
+            fill = Gtk.Box()
+            fill.set_vexpand(True)
+            outer.append(fill)
+            if self.page == "options":
+                opt = items[self.sel]
+                text = HELP.get(opt, "")
+                if opt == "picture" and "widescreen" not in dict(choices(self.console, opt)):
+                    text = "Stretch fills the whole screen; it makes the picture wider than the original."
+                outer.append(self.label(text, "help", 18))
+            if self.note:
+                outer.append(self.label(self.note, "note", 20))
+            hint = ("A  Open      B  Close" if self.page == "consoles"
+                    else "◀ ▶  Change      A  Next value      B  Back")
+            foot = self.label(hint, "footer", 18)
+            foot.set_margin_bottom(int(50 * s))
+            foot.set_margin_top(int(14 * s))
+            outer.append(foot)
+            return False
+
+        # ---- actions
+        def move(self, d):
+            n = len(self.items())
+            self.sel = (self.sel + d) % n
+            self.note = ""
+            self.render()
+
+        def change(self, d):
+            if self.page != "options":
+                return
+            opt = self.items()[self.sel]
+            ch = [k for k, _ in choices(self.console, opt)]
+            cur = get(self.console, opt)
+            i = ch.index(cur) if cur in ch else 0
+            new = ch[(i + d) % len(ch)]
+            try:
+                self.note = set_(self.console, opt, new) or "Saved"
+            except Exception as e:
+                self.note = f"Couldn't save: {e}"
+            self.render()
+
+        def accept(self):
+            if self.page == "consoles":
+                self.console = self.items()[self.sel]
+                self.page, self.sel, self.note = "options", 0, ""
+                self.render()
+            else:
+                self.change(1)
+
+        def back(self):
+            if self.page == "options":
+                self.sel = self.consoles.index(self.console)
+                self.page, self.note = "consoles", ""
+                self.render()
+            else:
+                self.app.quit()
+
+        def act(self, what):
+            {"up": lambda: self.move(-1), "down": lambda: self.move(1),
+             "left": lambda: self.change(-1), "right": lambda: self.change(1),
+             "a": self.accept, "b": self.back}[what]()
+            return False
+
+        def on_key(self, ctl, keyval, code, state):
+            name = Gdk.keyval_name(keyval) or ""
+            what = {"Up": "up", "Down": "down", "Left": "left", "Right": "right",
+                    "Return": "a", "KP_Enter": "a", "space": "a",
+                    "Escape": "b", "BackSpace": "b"}.get(name)
+            if what is None:
+                return False
+            # Steam Input on the desktop can turn the pad into arrow keys as well
+            if time.monotonic() - self.last_pad < 0.15 and what in ("up", "down", "left", "right", "a", "b"):
+                return True
+            self.act(what)
+            return True
+
+        # ---- game controllers (evdev): D-pad, left stick, A, B, Start
+        def pad_thread(self):
+            try:
+                import evdev
+                from evdev import ecodes as E
+            except ImportError:
+                return
+            import select
+            devs = {}
+            last_scan = 0
+            held = {}          # direction -> next repeat time
+            axes = {}
+
+            def emit(what):
+                self.last_pad = time.monotonic()
+                GLib.idle_add(self.act, what)
+
+            while True:
+                now = time.monotonic()
+                if now - last_scan > 2:
+                    last_scan = now
+                    for p in evdev.list_devices():
+                        if p in devs:
+                            continue
+                        try:
+                            d = evdev.InputDevice(p)
+                            keys = d.capabilities().get(E.EV_KEY, [])
+                            if E.BTN_SOUTH in keys and "Steam Virtual" not in d.name:
+                                devs[p] = d
+                        except OSError:
+                            pass
+                if not devs:
+                    time.sleep(0.5)
+                    continue
+                r, _, _ = select.select(list(devs.values()), [], [], 0.05)
+                for d in r:
+                    try:
+                        events = list(d.read())
+                    except OSError:
+                        devs.pop(d.path, None)
+                        continue
+                    for ev in events:
+                        if ev.type == E.EV_KEY and ev.value == 1:
+                            what = {E.BTN_SOUTH: "a", E.BTN_EAST: "b", E.BTN_START: "a",
+                                    E.BTN_DPAD_UP: "up", E.BTN_DPAD_DOWN: "down",
+                                    E.BTN_DPAD_LEFT: "left", E.BTN_DPAD_RIGHT: "right"}.get(ev.code)
+                            if what:
+                                emit(what)
+                                if what in ("up", "down", "left", "right"):
+                                    held[what] = time.monotonic() + 0.45
+                        elif ev.type == E.EV_KEY and ev.value == 0:
+                            what = {E.BTN_DPAD_UP: "up", E.BTN_DPAD_DOWN: "down",
+                                    E.BTN_DPAD_LEFT: "left", E.BTN_DPAD_RIGHT: "right"}.get(ev.code)
+                            held.pop(what, None)
+                        elif ev.type == E.EV_ABS:
+                            if ev.code in (E.ABS_HAT0X, E.ABS_HAT0Y):
+                                axis = "x" if ev.code == E.ABS_HAT0X else "y"
+                                dirs = ("left", "right") if axis == "x" else ("up", "down")
+                                for x in dirs:
+                                    held.pop(x, None)
+                                if ev.value:
+                                    what = dirs[0] if ev.value < 0 else dirs[1]
+                                    emit(what)
+                                    held[what] = time.monotonic() + 0.45
+                            elif ev.code in (E.ABS_X, E.ABS_Y):
+                                info = d.absinfo(ev.code)
+                                mid = (info.max + info.min) / 2
+                                rng = (info.max - info.min) / 2 or 1
+                                v = (ev.value - mid) / rng
+                                dirs = ("left", "right") if ev.code == E.ABS_X else ("up", "down")
+                                now_dir = dirs[0] if v < -0.6 else dirs[1] if v > 0.6 else None
+                                if axes.get(ev.code) != now_dir:
+                                    for x in dirs:
+                                        held.pop(x, None)
+                                    axes[ev.code] = now_dir
+                                    if now_dir:
+                                        emit(now_dir)
+                                        held[now_dir] = time.monotonic() + 0.45
+                now = time.monotonic()
+                for what, t in list(held.items()):
+                    if now >= t:
+                        emit(what)
+                        held[what] = now + 0.12
+
+    app = Gtk.Application(application_id="io.github.turbo0788.HammerDeckGameOptions")
+    app.connect("activate", lambda a: App(a))
+    app.run([])
+
+
+def main():
+    args = sys.argv[1:]
+    if not args:
+        run_ui()
+    elif args[0] in BY_ID:
+        run_ui(args[0])
+    elif args[0] == "list":
+        print(json.dumps(snapshot(), indent=1))
+    elif args[0] == "set" and len(args) == 4:
+        c = BY_ID.get(args[1])
+        if not c:
+            sys.exit(f"unknown console {args[1]} (one of: {', '.join(BY_ID)})")
+        print(set_(c, args[2], args[3]) or "ok")
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
