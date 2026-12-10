@@ -40,6 +40,20 @@ if [[ ! -f "$DIR/theme-v2" ]]; then
     touch "$DIR/theme-v2"
 fi
 
+# Step 3 (added later): the colors went true black for OLED screens. Plasma keeps
+# its own copy of a color scheme's colors, so re-apply HammerDeck once, but only
+# for users who still use it.
+if [[ ! -f "$DIR/theme-v3" ]]; then
+    if [[ -f "$DIR/theme-v1" ]] && command -v plasma-apply-colorscheme >/dev/null \
+        && grep -qx "ColorScheme=HammerDeck" "$HOME/.config/kdeglobals" 2>/dev/null; then
+        # applying the scheme that's already set does nothing: switch away and back
+        plasma-apply-colorscheme BreezeDark >/dev/null 2>&1 || true
+        plasma-apply-colorscheme HammerDeck >/dev/null 2>&1 || true
+    fi
+    mkdir -p "$DIR"
+    touch "$DIR/theme-v3"
+fi
+
 STAMP="$DIR/theme-v1"
 [[ -f "$STAMP" ]] && exit 0
 
