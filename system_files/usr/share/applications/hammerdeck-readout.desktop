@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CPU and GPU Readout
+GenericName=Show or hide the dock's CPU/GPU numbers
+Comment=Turn the CPU and GPU temperature and usage on the dock on or off
+Exec=/usr/libexec/hammerdeck/hammerdeck-readout toggle
+Icon=cpu
+Terminal=false
+Categories=System;Monitor;
+Keywords=temperature;cpu;gpu;usage;readout;dock;

@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "HammerDeck" } ],
+        "Category": "Application Launchers",
+        "Description": "Centered start menu: search, pinned apps and recent items",
+        "Icon": "hammerdeck-logo",
+        "Id": "org.hammerdeck.startmenu",
+        "License": "GPL-2.0-or-later",
+        "Name": "HammerDeck Start Menu",
+        "Version": "1.0",
+        "Website": "https://github.com/turbo0788/hammerdeck"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [ "org.kde.plasma.launchermenu" ]
+}

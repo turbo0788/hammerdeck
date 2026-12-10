@@ -1,0 +1,30 @@
+#!/bin/bash
+# Show or hide the CPU and GPU readout on the HammerDeck dock.
+#   hammerdeck-readout [toggle|on|off]      (default: toggle)
+# If the dock has no readout (it was removed), "on" and "toggle" add it back.
+set -u
+want=${1:-toggle}
+case "$want" in toggle|on|off) ;; *) echo "usage: hammerdeck-readout [toggle|on|off]"; exit 2 ;; esac
+QD=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || true)
+[[ -n "$QD" ]] || { echo "qdbus not found"; exit 1; }
+"$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+var want = '$want', found = false, dock = null, ps = panels();
+for (var i = 0; i < ps.length; i++) {
+    var ws = ps[i].widgets();
+    for (var j = 0; j < ws.length; j++) {
+        if (ws[j].type === 'org.hammerdeck.startmenu' || ws[j].type === 'org.kde.plasma.icontasks') {
+            if (!dock) dock = ps[i];
+        }
+        if (ws[j].type !== 'org.hammerdeck.readout') continue;
+        found = true;
+        ws[j].currentConfigGroup = ['General'];
+        var hidden = String(ws[j].readConfig('hidden', false)) === 'true';
+        var hide = want === 'off' || (want === 'toggle' && !hidden);
+        ws[j].writeConfig('hidden', hide);
+        ws[j].reloadConfig();
+    }
+}
+if (!found && want !== 'off' && (dock || ps.length)) {
+    (dock || ps[0]).addWidget('org.hammerdeck.readout');
+}
+" >/dev/null

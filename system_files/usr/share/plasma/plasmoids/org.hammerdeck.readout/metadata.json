@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "HammerDeck" } ],
+        "Category": "System Information",
+        "Description": "CPU and GPU temperature and usage, for the HammerDeck dock",
+        "Icon": "cpu",
+        "Id": "org.hammerdeck.readout",
+        "License": "GPL-2.0-or-later",
+        "Name": "CPU and GPU Readout",
+        "Version": "1.0",
+        "Website": "https://github.com/turbo0788/hammerdeck"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

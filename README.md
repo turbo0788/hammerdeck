@@ -125,19 +125,24 @@ The KDE desktop uses the **HammerDeck** Global Theme: Breeze's shapes in HammerD
 
 | Part | Look |
 |---|---|
-| Colours (`HammerDeck.colors`) | Near-black backgrounds; red selections, focus and highlights |
-| Taskbar (Plasma theme `hammerdeck`) | Dark, with a red marker under the active app and the HammerDeck emblem start button |
-| Window borders | Dark title bars, a deep-red glow around windows, red close button on hover |
+| Colours (`HammerDeck.colors`) | Pure black backgrounds (OLED-friendly); red selections, focus and highlights |
+| Dock | A floating bar centered at the bottom: start button, pinned and open apps, CPU/GPU readout, tray, clock |
+| Start menu (`org.hammerdeck.startmenu`) | Opens centered: search box, pinned apps grid (right-click to pin or unpin), "All apps" A to Z, recent games and files, power buttons. The Windows key opens it too |
+| CPU/GPU readout (`org.hammerdeck.readout`) | Temperature and usage; turns red at 85 °C. Right-click: temperatures, usage, hide, System Monitor. **CPU and GPU Readout** in the app menu turns it on or off |
+| Panels, popups, notifications, tooltips (Plasma theme `hammerdeck`) | Breeze's rounded shapes, pure black, with a soft red glow |
+| Window borders | Dark title bars, a red glow around windows, red close button on hover |
 | Konsole | `HammerDeck` colour scheme, red and white on black |
 
-New users get it by default. Existing users get it **once** on their next desktop login, without touching their taskbar layout or wallpaper. After that it's normal KDE settings, so anyone can change it under System Settings → Colors & Themes.
+New users get it by default. Existing users get it **once** on their next desktop login; the old taskbar is swapped for the dock then (its pinned apps are kept, and the old layout is saved: `/usr/libexec/hammerdeck/desktop-dock --restore` puts it back). After that it's normal KDE settings, so anyone can change it under System Settings → Colors & Themes.
 
 Files:
 
 | What | Where |
 |---|---|
 | Colours | `system_files/usr/share/color-schemes/HammerDeck.colors` |
-| Taskbar | `system_files/usr/share/plasma/desktoptheme/hammerdeck/` |
+| Panel and popup theme | `system_files/usr/share/plasma/desktoptheme/hammerdeck/`; the glow artwork is made from Breeze's at build time by `build_files/theme/glow_theme.py` |
+| Dock layout | `system_files/usr/share/hammerdeck/dock-layout.js`, applied once by `system_files/usr/libexec/hammerdeck/desktop-dock` |
+| Start menu and readout widgets | `system_files/usr/share/plasma/plasmoids/org.hammerdeck.*` |
 | Konsole | `system_files/usr/share/konsole/HammerDeck.colorscheme` |
 | Global Theme settings and preview | `build_files/theme/` |
 | Install steps | Section 7 of `build_files/branding.sh` |

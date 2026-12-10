@@ -221,6 +221,14 @@ rm -f "$LNF/metadata.desktop" "$LNF/contents/previews/"*
 install -m644 "$TH/lnf-metadata.json" "$LNF/metadata.json"
 install -m644 "$TH/lnf-defaults" "$LNF/contents/defaults"
 install -m644 "$TH/preview.png" "$TH/fullscreenpreview.jpg" "$LNF/contents/previews/"
+# Default desktop layout for new users: the HammerDeck dock (floating, centered,
+# with the HammerDeck start menu and CPU/GPU readout). Existing users are moved
+# to it once by /usr/libexec/hammerdeck/desktop-dock.
+install -Dm644 /usr/share/hammerdeck/dock-layout.js "$LNF/contents/layouts/org.kde.plasma.desktop-layout.js"
+
+# Panel, popup, notification and tooltip artwork: Breeze's shapes, pure black,
+# with a red glow instead of a grey shadow
+python3 "$TH/glow_theme.py" /usr/share/plasma/desktoptheme/default /usr/share/plasma/desktoptheme/hammerdeck
 
 # Konsole profile: Valve's Vapor profile (fonts etc.) with the HammerDeck colours
 KP=/usr/share/konsole/HammerDeck.profile
@@ -290,7 +298,7 @@ $KC set /etc/xdg/kwinrc org.kde.kdecoration2 library org.kde.breeze
 $KC set /etc/xdg/kwinrc org.kde.kdecoration2 theme Breeze
 $KC set /etc/xdg/ksplashrc KSplash Theme com.hammerdeck.desktop
 # Window glow: Breeze window shadows in deep red instead of black
-$KC set /etc/xdg/breezerc Common ShadowColor 150,12,20
+$KC set /etc/xdg/breezerc Common ShadowColor 190,16,24
 $KC set /etc/xdg/breezerc Common ShadowSize ShadowLarge
 $KC set /etc/xdg/breezerc Common ShadowStrength 230
 

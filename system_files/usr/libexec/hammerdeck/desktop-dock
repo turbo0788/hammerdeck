@@ -1,0 +1,69 @@
+#!/bin/bash
+# Switches an existing desktop to the HammerDeck dock (new users get it as their
+# default layout). Runs once per user from apply-theme.sh; the old taskbar's
+# settings are saved first.
+#
+#   desktop-dock            once (does nothing if it already ran)
+#   desktop-dock --force    again: a fresh dock, keeping your pinned taskbar apps
+#   desktop-dock --restore  put back the desktop layout from before the dock
+set -u
+DIR="$HOME/.local/share/hammerdeck"
+STAMP="$DIR/dock-v1"
+BACKUP="$DIR/panel-backup"
+CFG="$HOME/.config"
+FILES="plasma-org.kde.plasma.desktop-appletsrc plasmashellrc"
+QD=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || true)
+
+restart_shell() {
+    if command -v kquitapp6 >/dev/null; then kquitapp6 plasmashell >/dev/null 2>&1; fi
+    pkill -u "$(id -u)" -x plasmashell 2>/dev/null
+    sleep 2
+    if command -v kstart >/dev/null; then
+        kstart plasmashell >/dev/null 2>&1
+    else
+        setsid plasmashell >/dev/null 2>&1 &
+    fi
+}
+
+case "${1:-}" in
+--restore)
+    [[ -d "$BACKUP" ]] || { echo "No saved layout in $BACKUP"; exit 1; }
+    pkill -u "$(id -u)" -x plasmashell 2>/dev/null; sleep 2
+    for f in $FILES; do [[ -f "$BACKUP/$f" ]] && cp -f "$BACKUP/$f" "$CFG/$f"; done
+    restart_shell
+    echo "Restored the desktop layout from before the dock."
+    exit 0 ;;
+--force) ;;
+*) [[ -f "$STAMP" ]] && exit 0 ;;
+esac
+
+[[ -n "$QD" ]] || exit 0
+# The desktop shell may still be starting: wait for it
+for _ in $(seq 60); do
+    "$QD" org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 && break
+    sleep 1
+done
+"$QD" org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 || exit 0
+sleep 3
+
+# Already has the dock (new users get it as their default layout): nothing to do
+if [[ "${1:-}" != --force ]]; then
+    has=$("$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+        var n = 0; panels().forEach(function (p) { p.widgets().forEach(function (w) {
+            if (w.type === 'org.hammerdeck.startmenu') n++ }) }); print(n)" 2>/dev/null)
+    if [[ "$has" =~ ^[1-9] ]]; then
+        mkdir -p "$DIR"; touch "$STAMP"; exit 0
+    fi
+fi
+
+# Keep the layout from before the dock (only the first time)
+if [[ ! -d "$BACKUP" ]]; then
+    mkdir -p "$BACKUP"
+    for f in $FILES; do [[ -f "$CFG/$f" ]] && cp -f "$CFG/$f" "$BACKUP/$f"; done
+fi
+
+if "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+    "var HD_MIGRATE = true; $(cat /usr/share/hammerdeck/dock-layout.js)" >/dev/null; then
+    mkdir -p "$DIR"
+    touch "$STAMP"
+fi

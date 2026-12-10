@@ -2,7 +2,7 @@
 # Applies the HammerDeck desktop theme ONCE per user (runs at desktop login).
 # New users already get it as the default; this is for accounts that existed before.
 # After it has run, the user's own theme choices are never touched again.
-# It does not change the panel/taskbar layout or the wallpaper.
+# The panel layout is switched to the HammerDeck dock once (desktop-dock).
 set -u
 DIR="$HOME/.local/share/hammerdeck"
 KW=$(command -v kwriteconfig6 || command -v kwriteconfig5 || true)
@@ -53,6 +53,17 @@ if [[ ! -f "$DIR/theme-v3" ]]; then
     mkdir -p "$DIR"
     touch "$DIR/theme-v3"
 fi
+
+# The HammerDeck dock (floating, centered, start menu, CPU/GPU readout): once per
+# user, in the background (it waits for the desktop to be up). New users already
+# have it; their own layout changes afterwards are never touched.
+[[ -x /usr/libexec/hammerdeck/desktop-dock ]] && /usr/libexec/hammerdeck/desktop-dock &
+
+# Copies of HammerDeck's own widgets or desktop theme in the home folder (left by
+# testing) would hide the updated ones in the system: remove them.
+for d in "$HOME"/.local/share/plasma/plasmoids/org.hammerdeck.* "$HOME/.local/share/plasma/desktoptheme/hammerdeck"; do
+    [[ -d "$d" && -d "/usr/share/${d#"$HOME"/.local/share/}" ]] && rm -rf "$d"
+done
 
 # OLED screens: screen off when idle and a slowly drifting wallpaper (once per
 # user; in the background, it waits for the desktop to be up)
