@@ -66,6 +66,8 @@ HammerDeck comes in two versions. Pick the one that matches the machine's graphi
 | AMD or Intel | `ghcr.io/turbo0788/hammerdeck:latest` |
 | NVIDIA (GTX 16 series or newer) | `ghcr.io/turbo0788/hammerdeck-nvidia:latest` |
 
+Picked the wrong one? HammerDeck fixes it by itself: about 15 minutes after starting, and every 6 hours, it checks the graphics card. An NVIDIA card from the GTX 16 series or newer on the AMD/Intel version gets the NVIDIA version; an NVIDIA version on a machine whose only NVIDIA card is older (GTX 10 series and before, which NVIDIA's current driver doesn't run) gets the AMD/Intel version. It downloads in the background and asks for a restart; apps, games and settings stay. It switches only once each way, so switching back by hand sticks, and `sudo touch /etc/hammerdeck/no-gpu-switch` turns it off.
+
 **Easiest: the HammerDeck installer (USB stick).** No Bazzite needed.
 1. **Build the installer.** On GitHub: Actions → **Build installer ISO** → Run workflow. Pick the edition and click Run. It takes about 45–60 minutes.
 2. **Download it.** Open the finished run; under **Artifacts**, download `HammerDeck-AMD-Intel-<date>` or `HammerDeck-NVIDIA-<date>` (a zip with the `.iso` and its checksum inside). Artifacts are kept 30 days; build a fresh one any time.

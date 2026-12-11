@@ -7,5 +7,7 @@ After=network-online.target
 Type=oneshot
 Nice=10
 ExecStart=/usr/libexec/hammerdeck/system-update check
+# the edition check (see system-update) may download a whole system
+TimeoutStartSec=3h
 # bootc needs this, like uupd.service
 SELinuxContext=system_u:unconfined_r:unconfined_t:s0

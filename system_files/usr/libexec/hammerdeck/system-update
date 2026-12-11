@@ -4,8 +4,10 @@
 Runs as root, started through systemd (no password: see
 /usr/share/polkit-1/rules.d/hammerdeck-update.rules):
 
-    system-update check   hammerdeck-update-check.service (also every 6 hours)
+    system-update check   hammerdeck-update-check.service (also every 6 hours);
+                          first makes sure the right edition is installed (below)
     system-update apply   hammerdeck-update.service
+    system-update gpu     only the edition check (for testing: --dry-run)
 
 It writes what it's doing to /run/hammerdeck-update/state.json, which anyone can
 read; the app shows it and the notifier watches it:
@@ -17,6 +19,22 @@ read; the app shows it and the notifier watches it:
     digest    the new image's digest (the notifier notifies once per digest)
     checked   when the last check finished (seconds since 1970)
     message   details when something went wrong
+    reason    "gpu" when the restart is for a switch to the other edition
+    gpu       which edition it switched to: nvidia | amd-intel
+
+The edition check: HammerDeck comes in an AMD/Intel and an NVIDIA edition, and the
+wrong one on a machine means slow, broken graphics (an NVIDIA card on the open
+nouveau driver; or an old NVIDIA card the NVIDIA edition's driver can't run). So:
+  - an NVIDIA card from the GTX 16 / RTX 20 series (Turing) or newer, on the
+    AMD/Intel edition: switch to the NVIDIA edition
+  - only older NVIDIA cards (GTX 10 series and before), on the NVIDIA edition:
+    switch to the AMD/Intel edition (NVIDIA's current driver doesn't run them)
+  - no NVIDIA card visible: nothing. ASUS laptops in "Eco" mode hide the NVIDIA
+    card completely, so this never switches away from the NVIDIA edition for that.
+It downloads the other edition in the background (like an update, the running
+system isn't touched) and says "restart to finish". It only switches once to each
+edition: someone who switches back by hand keeps their choice. To turn it off:
+    sudo touch /etc/hammerdeck/no-gpu-switch
 
 "apply" uses uupd, the same updater Bazzite's automatic updates and Steam's
 "System update" use: it downloads the new HammerDeck image (from GitHub's
@@ -24,6 +42,7 @@ registry) and updates the apps (Flatpaks). The new system is used after a
 restart; the one running now isn't touched, so an update can't break a session,
 and the previous version stays in the boot menu.
 """
+import glob
 import json
 import os
 import re
@@ -32,6 +51,9 @@ import sys
 import time
 
 DIR = "/run/hammerdeck-update"
+GPU_OFF = "/etc/hammerdeck/no-gpu-switch"
+GPU_DONE = "/var/lib/hammerdeck/gpu-edition-switched"   # editions already switched to once
+REPO_IMAGE = re.compile(r"(ghcr\.io/turbo0788/)(hammerdeck(?:-nvidia)?)(:[\w.-]+)?$")
 STATE = os.path.join(DIR, "state.json")
 LOG = os.path.join(DIR, "update.log")
 
@@ -66,15 +88,119 @@ def staged():
         return False
 
 
+def nvidia_cards():
+    """(modern, old): whether there's an NVIDIA card from Turing (GTX 16 / RTX 20,
+    PCI device IDs from 0x1e00) or newer, and whether there's an older one."""
+    modern = old = False
+    for dev in glob.glob("/sys/bus/pci/devices/*"):
+        try:
+            with open(dev + "/class") as f:
+                if not f.read().startswith("0x03"):        # display controllers only
+                    continue
+            with open(dev + "/vendor") as f:
+                if f.read().strip() != "0x10de":
+                    continue
+            with open(dev + "/device") as f:
+                pid = int(f.read().strip(), 16)
+        except (OSError, ValueError):
+            continue
+        if pid >= 0x1E00:
+            modern = True
+        else:
+            old = True
+    return modern, old
+
+
+def deployments():
+    """(booted, staged) image references, e.g. ghcr.io/turbo0788/hammerdeck:latest."""
+    out = subprocess.run(["rpm-ostree", "status", "--json"], capture_output=True, text=True,
+                         timeout=120).stdout
+    booted = staged = ""
+    for d in json.loads(out).get("deployments", []):
+        ref = d.get("container-image-reference") or ""
+        ref = ref.split("registry:", 1)[-1]     # drop ostree-unverified-registry: etc.
+        if d.get("booted"):
+            booted = ref
+        if d.get("staged"):
+            staged = ref
+    return booted, staged
+
+
+def gpu_edition(dry_run=False):
+    """Switch to the edition this machine's graphics need. True when a switch is
+    downloaded and waiting for a restart (the state then says so)."""
+    if os.path.exists(GPU_OFF):
+        return False
+    modern, old = nvidia_cards()
+    try:
+        booted, staged = deployments()
+    except Exception:
+        return False
+    m = REPO_IMAGE.search(booted)
+    if not m:
+        return False                    # not a HammerDeck image (rebased by hand): leave it
+    name, tag = m.group(2), m.group(3) or ":latest"
+    if name == "hammerdeck" and modern:
+        want, label = "hammerdeck-nvidia", "nvidia"
+    elif name == "hammerdeck-nvidia" and old and not modern:
+        want, label = "hammerdeck", "amd-intel"
+    else:
+        if dry_run:
+            print(f"{booted}: right edition (NVIDIA modern={modern} old={old})")
+        return False
+    target = m.group(1) + want + tag
+    try:
+        with open(GPU_DONE) as f:
+            done = f.read().split()
+    except OSError:
+        done = []
+    if staged.endswith(target):
+        if dry_run:
+            print(f"{booted}: {target} is already downloaded, waiting for a restart")
+            return False
+        write(state="ready", step="", percent=100, checked=time.time(), message="",
+              reason="gpu", gpu=label)
+        return True
+    if want in done:
+        if dry_run:
+            print(f"{booted}: would switch to {target}, but it did once and was switched back")
+        return False                    # switched there once and the user went back
+    if dry_run:
+        print(f"{booted}: would switch to {target}")
+        return False
+    what = "NVIDIA" if label == "nvidia" else "AMD/Intel"
+    write(state="updating", percent=0, step=f"Downloading HammerDeck for {what} graphics",
+          message="", reason="gpu", gpu=label)
+    try:
+        p = subprocess.run(["bootc", "switch", target], capture_output=True, text=True, timeout=3 * 3600)
+        ok = p.returncode == 0
+        err = (p.stdout + p.stderr).strip().splitlines()[-1:] if not ok else []
+    except subprocess.TimeoutExpired:
+        ok, err = False, ["it took too long"]
+    if not ok:
+        write(state="error", percent=0, step="", reason="", checked=time.time(),
+              message=f"Couldn't download HammerDeck for {what} graphics"
+              + (f": {err[0]}" if err else "") + ". It tries again later.")
+        return False
+    os.makedirs(os.path.dirname(GPU_DONE), exist_ok=True)
+    with open(GPU_DONE, "a") as f:
+        f.write(want + "\n")
+    write(state="ready", step="", percent=100, checked=time.time(), message="",
+          reason="gpu", gpu=label)
+    return True
+
+
 def check():
     if read().get("state") == "updating":
         busy = subprocess.run(["systemctl", "is-active", "--quiet", "hammerdeck-update.service"]).returncode == 0
         if busy:
             return 0   # an update is running; leave its progress on screen
+    if gpu_edition():
+        return 0
     if staged():
         write(state="ready", step="", percent=100, checked=time.time(), message="")
         return 0
-    write(state="checking", step="Checking for updates", message="")
+    write(state="checking", step="Checking for updates", message="", reason="")
     try:
         p = subprocess.run(["bootc", "upgrade", "--check"], capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
@@ -101,7 +227,7 @@ STEP_NAMES = {"system": "Downloading the new HammerDeck", "flatpak": "Updating a
 
 
 def apply():
-    write(state="updating", percent=0, step="Starting the update", message="")
+    write(state="updating", percent=0, step="Starting the update", message="", reason="")
     cmd = ["/usr/bin/uupd", "--json", "--log-level", "info", "--hw-check=false",
            "--disable-module-brew", "--disable-module-distrobox"]
     last_err = ""
@@ -148,4 +274,7 @@ if __name__ == "__main__":
         sys.exit(check())
     if what == "apply":
         sys.exit(apply())
-    sys.exit("usage: system-update check|apply")
+    if what == "gpu":
+        gpu_edition(dry_run="--dry-run" in sys.argv)
+        sys.exit(0)
+    sys.exit("usage: system-update check|apply|gpu [--dry-run]")

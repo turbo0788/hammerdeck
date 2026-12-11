@@ -217,6 +217,11 @@ class Window(Adw.ApplicationWindow):
                       "A newer HammerDeck is ready to download. Your apps are updated at the same time.",
                       "Update Now")
             self.load_news()
+        elif state == "ready" and st.get("reason") == "gpu":
+            what = "NVIDIA" if st.get("gpu") == "nvidia" else "AMD/Intel"
+            self.show("Restart to finish",
+                      f"HammerDeck for {what} graphics, the edition this computer needs, is installed. "
+                      "Restart the computer to start using it.", "Restart Now")
         elif state == "ready":
             self.show("Restart to finish",
                       "The update is installed. Restart the computer to start using it.", "Restart Now")
@@ -278,6 +283,17 @@ def notify():
         title, body, action = ("HammerDeck update available",
                                "A newer HammerDeck is ready. It installs in the background "
                                "while you keep using the computer.", "Update Now")
+    elif state == "ready" and st.get("reason") == "gpu":
+        # system-update switched to the edition this machine's graphics need
+        nv = st.get("gpu") == "nvidia"
+        key = "gpu:" + str(st.get("gpu"))
+        title = "Restart to finish setting up your graphics"
+        body = ("This computer has NVIDIA graphics, so HammerDeck downloaded its NVIDIA edition, "
+                "with NVIDIA's own driver for full speed in games." if nv else
+                "This computer's NVIDIA card is too old for NVIDIA's current driver, so HammerDeck "
+                "downloaded its AMD/Intel edition, which runs it better.")
+        body += " It's used after a restart; your apps, games and settings stay."
+        action = "Restart Now"
     elif state == "ready":
         key = "ready:" + str(int(st.get("checked") or 0) // 86400)
         title, body, action = ("Restart to finish updating",
