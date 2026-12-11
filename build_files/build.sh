@@ -71,6 +71,12 @@ fi
 mkdir -p /usr/lib/bootc/kargs.d
 printf '%s\n' 'kargs = ["amdgpu.seamless=1"]' > /usr/lib/bootc/kargs.d/10-hammerdeck-amdgpu.toml
 
+# NVIDIA image: "NVIDIA X Server Settings" loads its saved settings at every login,
+# but it only works on an X11 desktop; HammerDeck's desktop and Game Mode are
+# Wayland, so it always failed (a failed service at every login). nvidia-settings
+# itself stays installed.
+rm -f /etc/xdg/autostart/nvidia-settings-load.desktop
+
 ### 3b. Double-clicking a Windows .exe/.msi opens the HammerDeck Windows Game Installer
 # (/etc/xdg/mimeapps.list already exists in Bazzite with one entry; add ours to it)
 MA=/etc/xdg/mimeapps.list
