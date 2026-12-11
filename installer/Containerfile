@@ -5,15 +5,15 @@ ARG INSTALL_IMAGE_PAYLOAD=${INSTALL_IMAGE_PAYLOAD:-ghcr.io/ublue-os/bazzite:late
 ARG FLATPAK_DIR_SHORTNAME=${FLATPAK_DIR_SHORTNAME:-kde_flatpaks}
 
 
-# HammerDeck's boot screen, taken from the image being installed, so the USB boots
-# with the HammerDeck anvil instead of Bazzite's logo.
+# HammerDeck's boot-screen logo, taken from the image being installed. The USB keeps
+# Plymouth's "bgrt" screen, as the installed system does: the computer's own firmware
+# logo stays on screen with a spinner, and this logo (the spinner theme's watermark)
+# at the bottom instead of Bazzite's. Set before Titanoboa builds the live initramfs.
 FROM $INSTALL_IMAGE_PAYLOAD AS hammerdeck
 
 FROM $BASE_IMAGE
-COPY --from=hammerdeck /usr/share/plymouth/themes/hammerdeck /usr/share/plymouth/themes/hammerdeck
 COPY --from=hammerdeck /usr/share/plymouth/themes/spinner/watermark.png /usr/share/plymouth/themes/spinner/watermark.png
-RUN dnf5 install -y plymouth-plugin-script || true; \
-    if [ -f /usr/lib64/plymouth/script.so ]; then plymouth-set-default-theme hammerdeck; fi; \
+RUN plymouth-set-default-theme bgrt || :; \
     echo "Live USB boot screen: $(plymouth-set-default-theme)"
 ARG BASE_IMAGE
 ARG INSTALL_IMAGE_PAYLOAD

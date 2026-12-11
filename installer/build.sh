@@ -56,15 +56,9 @@ elif [[ "$desktop_env" == "kde" ]]; then
     cp -a /src/system_files/kde/. /
 fi
 
-# HammerDeck artwork, copied in by the workflow from build_files/branding (see the
-# overrides step below for the rest). The boot screen (Plymouth's "bgrt" theme, as
-# on Bazzite's ISOs: the computer's firmware logo and a spinner) shows the spinner
-# theme's watermark at the bottom: HammerDeck's logo instead of Bazzite's. It has to
-# be in place before the boot image (initramfs) is built below.
+# HammerDeck artwork, copied in by the workflow from build_files/branding (used in
+# the overrides step below; the boot-screen logo comes in through the Containerfile)
 HB=/src/hammerdeck-branding
-if [[ -f "$HB/watermark.png" ]]; then
-    install -Dm644 "$HB/watermark.png" /usr/share/plymouth/themes/spinner/watermark.png
-fi
 
 # Run the preinitramfs hook
 "$SCRIPT_DIR/titanoboa_hook_preinitramfs.sh"
