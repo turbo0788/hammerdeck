@@ -91,6 +91,10 @@ jobs:
           BASE_IMAGE="ghcr.io/ublue-os/bazzite:stable"
           PAYLOAD="ghcr.io/${OWNER}/${{ matrix.image }}:latest"
           cp system_files/usr/share/hammerdeck/flatpaks.list installer/hammerdeck-flatpaks.list
+          # HammerDeck artwork for the live desktop and the installer (see installer/build.sh)
+          mkdir -p installer/hammerdeck-branding
+          cp build_files/branding/{watermark.png,wallpaper.png,hammerdeck-logo.png,hammerdeck-logo.svg,hammerdeck-logo-white.svg} \
+            installer/hammerdeck-branding/
           sudo env TMPDIR=/mnt/podman-storage/tmp podman build \
             --cap-add sys_admin \
             --security-opt label=disable \

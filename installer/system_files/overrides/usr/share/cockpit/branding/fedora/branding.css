@@ -8,10 +8,10 @@
 }
 
 .anaconda {
-    /* Brand palette */
-    --brand-default-light: #0047ab;
-    --brand-default: #8a2be2;
-    --brand-default-dark: #0047ab;
+    /* Brand palette: HammerDeck red */
+    --brand-default-light: #ff4a4a;
+    --brand-default: #d0202a;
+    --brand-default-dark: #9e1219;
 
     .logo {
         background-image: url("logo.png");

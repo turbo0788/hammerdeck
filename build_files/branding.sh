@@ -303,23 +303,28 @@ $KC set /etc/xdg/breezerc Common ShadowSize ShadowLarge
 $KC set /etc/xdg/breezerc Common ShadowStrength 230
 
 ### 6. Boot screen
-# Fallback: if the animated theme can't be used, Bazzite's spinner theme shows our logo.
+# Boot and shutdown keep the computer's own firmware logo on screen (the one it
+# shows when it powers on), with a small spinner and the HammerDeck logo at the
+# bottom: Plymouth's "bgrt" theme, which takes its spinner and logo (watermark)
+# from the spinner theme. No jump from the firmware logo to a different screen, and
+# a native theme with a few small images keeps the boot image lean. Machines whose
+# firmware has no logo get a black screen with the spinner and HammerDeck logo.
 install -Dm644 "$B/watermark.png" /usr/share/plymouth/themes/spinner/watermark.png
 
-# Animated HammerDeck boot screen: a Plymouth "script" theme that animates a few
-# 4K layers (branding/make_bootscreen.py). They're small (~1.5 MB), so they all go
-# in the theme folder, which is copied into the boot image.
+# The older animated HammerDeck screen (anvil and sparks; a Plymouth "script" theme,
+# branding/make_bootscreen.py) stays installed but isn't used. To bring it back,
+# change "bgrt" below to "hammerdeck".
 T=/usr/share/plymouth/themes/hammerdeck
 install -d "$T"
 install -m644 /ctx/plymouth/hammerdeck.plymouth /ctx/plymouth/hammerdeck.script "$T/"
 install -m644 "$B"/plymouth/*.png "$T/"
-dnf5 install -y plymouth-plugin-script || true
-if ls /usr/lib64/plymouth/script.so >/dev/null 2>&1 && [[ -f "$T/anvil.png" ]]; then
-    plymouth-set-default-theme hammerdeck
-    echo "Boot screen theme: $(plymouth-set-default-theme)"
+if [[ -f /usr/share/plymouth/themes/bgrt/bgrt.plymouth ]]; then
+    plymouth-set-default-theme bgrt
 else
-    echo "WARNING: Plymouth script plugin missing - keeping the spinner boot screen"
+    echo "WARNING: Plymouth bgrt theme missing - using spinner"
+    plymouth-set-default-theme spinner
 fi
+echo "Boot screen theme: $(plymouth-set-default-theme)"
 
 # The boot splash lives inside the initramfs, so rebuild it (same way Bazzite does).
 KVER="$(ls /usr/lib/modules | sort -V | tail -n1)"

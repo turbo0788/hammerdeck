@@ -97,7 +97,8 @@ HammerDeck's look is red and black with chrome lettering. The logo is the **Hamm
 | Name "HammerDeck" | About screen, `fastfetch`, boot menu |
 | HammerDeck emblem (`branding/make_logo.py`) | About screen, start-menu button, KDE loading screen, notifications, Portal, app icon (`hammerdeck-logo`), and a white version for one-colour spots |
 | Wallpaper (4K: the neon HammerDeck emblem, a hammer striking an anvil with sparks and circuit traces, and HAMMERDECK on dark stone; the earlier art is "HammerDeck Classic" in the picker) | Desktop, lock screen, login screen |
-| Boot screen (4K, compact: on black, a streak of light flashes across, the hammer strikes with a flash, a small neon emblem and HAMMERDECK OS light up, "SYSTEM INITIALIZING..." and a short progress bar) | While the machine starts and shuts down |
+| Boot screen: the computer's own firmware logo (the one it shows at power-on) stays on screen with a small spinner, and the HAMMERDECK OS logo at the bottom (Plymouth's "bgrt" theme), so there's no jump to a different screen | While the machine starts and shuts down |
+| Animated boot screen (4K, compact: on black, a streak of light flashes across, the hammer strikes with a flash, a small neon emblem and HAMMERDECK OS light up, "SYSTEM INITIALIZING..." and a short progress bar) | Installed but not used since the firmware-logo screen; see `build_files/branding.sh` section 6 to bring it back |
 | Shutdown screen (the same scene, "SHUTTING DOWN...", the neon flickers out, fade to black) | Full screen while shutting down or restarting |
 | Startup video (4K, 5 s: the boot screen's streak and strike with a whoosh and an anvil clang, the neon buzzes on, the bar fills, a chime) | Steam Gamemode startup |
 | Sleep video (1 s: the neon emblem flickers out) | Steam Gamemode suspend |
@@ -162,7 +163,7 @@ Replaced with HammerDeck (display text only, safe):
 | Welcome app | Now "HammerDeck Portal" |
 | `fastfetch` | hammer-and-anvil text emblem in red, white and grey, HammerDeck image name |
 | Terminal welcome banner | Says Welcome to HammerDeck |
-| Logos | Boot screen, KDE loading screen, start-menu button |
+| Logos | Boot screen, KDE loading screen, start-menu button; on the installer USB: boot screen, wallpaper, installer icon and header, red buttons |
 | Computer name | `hammerdeck` on new installs. Existing machines still called "bazzite" are renamed once; a name you picked yourself is never touched |
 
 Left as Bazzite on purpose:

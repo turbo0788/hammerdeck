@@ -19,5 +19,7 @@ HammerDeck installer ISO with [Titanoboa](https://github.com/ublue-os/titanoboa)
 
 Adapted from Bazzite's `installer/` (https://github.com/ublue-os/bazzite, commit
 0d6a140764e0d98fb3cb90c488b853ae5b6d04c2), Apache License 2.0. HammerDeck changes:
-names and labels (HammerDeck instead of Bazzite), finding the HammerDeck image,
+names and labels (HammerDeck instead of Bazzite), HammerDeck artwork (boot-screen
+logo, live-desktop wallpaper, installer icon, header logo and red colours; copied
+from build_files/branding by the workflow), finding the HammerDeck image,
 HammerDeck's apps added to the stick, and Bazzite's NVIDIA download helper left out.

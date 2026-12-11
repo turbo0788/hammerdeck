@@ -56,6 +56,16 @@ elif [[ "$desktop_env" == "kde" ]]; then
     cp -a /src/system_files/kde/. /
 fi
 
+# HammerDeck artwork, copied in by the workflow from build_files/branding (see the
+# overrides step below for the rest). The boot screen (Plymouth's "bgrt" theme, as
+# on Bazzite's ISOs: the computer's firmware logo and a spinner) shows the spinner
+# theme's watermark at the bottom: HammerDeck's logo instead of Bazzite's. It has to
+# be in place before the boot image (initramfs) is built below.
+HB=/src/hammerdeck-branding
+if [[ -f "$HB/watermark.png" ]]; then
+    install -Dm644 "$HB/watermark.png" /usr/share/plymouth/themes/spinner/watermark.png
+fi
+
 # Run the preinitramfs hook
 "$SCRIPT_DIR/titanoboa_hook_preinitramfs.sh"
 
@@ -81,6 +91,27 @@ systemctl enable livesys.service livesys-late.service
 # Copy system files
 echo "Copying overrides of system files..."
 cp -af /src/system_files/overrides/. /
+
+# HammerDeck artwork in the live desktop and the installer (only pictures and
+# colours; nothing the installer does changes)
+if [[ -d "$HB" ]]; then
+    # "Install HammerDeck" icon (the installer's launcher and window)
+    install -Dm644 "$HB/hammerdeck-logo.svg" /usr/share/icons/hicolor/scalable/apps/org.fedoraproject.AnacondaInstaller.svg
+    install -Dm644 "$HB/hammerdeck-logo.svg" /usr/share/icons/hicolor/48x48/apps/org.fedoraproject.AnacondaInstaller.svg
+    install -Dm644 "$HB/hammerdeck-logo-white.svg" /usr/share/icons/hicolor/symbolic/apps/org.fedoraproject.AnacondaInstaller-symbolic.svg
+    gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || :
+    # logo in the installer window's header (branding.css uses logo.png)
+    install -Dm644 "$HB/hammerdeck-logo.png" /usr/share/cockpit/branding/fedora/logo.png
+    # live desktop wallpaper: the post-rootfs hook downloads Bazzite's to
+    # convergence.jxl, which the desktop uses; put HammerDeck's there, same format.
+    # If converting fails, Bazzite's stays.
+    if dnf install -yq libjxl-utils && cjxl -q 95 "$HB/wallpaper.png" /tmp/hammerdeck-wallpaper.jxl; then
+        install -m644 /tmp/hammerdeck-wallpaper.jxl /usr/share/wallpapers/convergence.jxl
+        rm -f /tmp/hammerdeck-wallpaper.jxl
+    else
+        echo "WARNING: couldn't convert the HammerDeck wallpaper; keeping Bazzite's"
+    fi
+fi
 
 # image-builder needs gcdx64.efi
 dnf install -y grub2-efi-x64-cdboot

@@ -8,3 +8,4 @@ _build-*/**
 cosign.pub.bak
 __pycache__/
 installer/hammerdeck-flatpaks.list
+installer/hammerdeck-branding/
