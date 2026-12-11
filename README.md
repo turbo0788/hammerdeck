@@ -128,7 +128,7 @@ The KDE desktop uses the **HammerDeck** Global Theme: Breeze's shapes in HammerD
 | Colours (`HammerDeck.colors`) | Pure black backgrounds (OLED-friendly); red selections, focus and highlights |
 | Taskbar | Full width along the bottom, like Windows 11: start button and apps in the middle, CPU/GPU readout in the left corner, tray and clock in the right corner |
 | Start menu (`org.hammerdeck.startmenu`) | Opens centered: search box, pinned apps grid (right-click to pin or unpin), "All apps" A to Z, recent games and files, power buttons. The Windows key opens it too |
-| CPU/GPU readout (`org.hammerdeck.readout`) | Temperature and usage; turns red at 85 °C. Right-click: temperatures, usage, hide, System Monitor. **CPU and GPU Readout** in the app menu turns it on or off |
+| CPU/GPU readout (`org.hammerdeck.readout`) | Temperature and usage; turns red at 85 °C. On laptops with two graphics chips it shows the separate (NVIDIA) one only while it's awake, so reading it never keeps it from sleeping. Right-click: temperatures, usage, hide, System Monitor. **CPU and GPU Readout** in the app menu turns it on or off |
 | Panels, popups, notifications, tooltips (Plasma theme `hammerdeck`) | Breeze's rounded shapes, pure black, with a soft red glow |
 | Window borders | Dark title bars, a red glow around windows, red close button on hover |
 | Konsole | `HammerDeck` colour scheme, red and white on black |

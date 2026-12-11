@@ -64,12 +64,12 @@ fi
 
 # AMD graphics: "seamless boot" keeps the boot screen up while the amdgpu driver
 # takes over the display, instead of a ~2 s black gap (auto only turns it on for
-# newer chips; tested on the laptop's Ryzen 5500U / Lucienne). AMD/Intel image only.
+# newer chips; tested on the laptop's Ryzen 5500U / Lucienne). Both images: on
+# the NVIDIA one it's for laptops like the ROG Strix G713RC, whose Ryzen graphics
+# drive the screen in hybrid mode; machines without AMD graphics ignore it.
 # To turn it off on a machine: sudo rpm-ostree kargs --append=amdgpu.seamless=0
-if [[ "${BASE_IMAGE:-}" != *nvidia* ]]; then
-    mkdir -p /usr/lib/bootc/kargs.d
-    printf '%s\n' 'kargs = ["amdgpu.seamless=1"]' > /usr/lib/bootc/kargs.d/10-hammerdeck-amdgpu.toml
-fi
+mkdir -p /usr/lib/bootc/kargs.d
+printf '%s\n' 'kargs = ["amdgpu.seamless=1"]' > /usr/lib/bootc/kargs.d/10-hammerdeck-amdgpu.toml
 
 ### 3b. Double-clicking a Windows .exe/.msi opens the HammerDeck Windows Game Installer
 # (/etc/xdg/mimeapps.list already exists in Bazzite with one entry; add ours to it)

@@ -26,17 +26,52 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     Plasmoid.status: hidden ? PlasmaCore.Types.HiddenStatus : PlasmaCore.Types.ActiveStatus
     toolTipMainText: i18n("CPU and GPU")
-    toolTipSubText: i18n("Click to open the system monitor. Right-click for options.")
+    toolTipSubText: (dgpuAsleep ? i18n("Separate graphics asleep, saving power: showing built-in graphics.") + "\n" : "")
+        + i18n("Click to open the system monitor. Right-click for options.")
 
     Sensors.Sensor { id: cpuUse;  sensorId: "cpu/all/usage";              updateRateLimit: root.rate; enabled: !root.hidden }
     Sensors.Sensor { id: cpuTemp; sensorId: "cpu/all/maximumTemperature"; updateRateLimit: root.rate; enabled: !root.hidden }
-    // On a computer with built-in and separate graphics, the separate one is gpu1
-    Sensors.Sensor { id: gpu1Use; sensorId: "gpu/gpu1/usage";             updateRateLimit: root.rate; enabled: !root.hidden }
-    Sensors.Sensor { id: gpu0Use; sensorId: "gpu/gpu0/usage";             updateRateLimit: root.rate; enabled: !root.hidden }
-    readonly property string gpu: gpu1Use.status === Sensors.Sensor.Ready ? "gpu/gpu1" : "gpu/gpu0"
-    readonly property bool hasGpu: gpu1Use.status === Sensors.Sensor.Ready || gpu0Use.status === Sensors.Sensor.Ready
-    Sensors.Sensor { id: gpuTemp; sensorId: root.gpu + "/temperature";    updateRateLimit: root.rate; enabled: !root.hidden }
-    readonly property var gpuUse: gpu1Use.status === Sensors.Sensor.Ready ? gpu1Use : gpu0Use
+    // Which graphics chip to show. Reading a separate (NVIDIA or AMD) chip's
+    // temperature or usage wakes it from its power-saving sleep, so on a laptop it
+    // would never sleep and the battery runs down. Asleep or not is in sysfs
+    // (reading that doesn't wake it): while the separate chip sleeps, show the one
+    // driving the screen; when a game wakes it, show it. "Separate" = not driving
+    // the screen (boot_vga 0) and able to sleep (power/control "auto"); a laptop
+    // switched to NVIDIA-only (MUX) has the NVIDIA chip driving the screen, and its
+    // idle built-in chip can't sleep, so it shows NVIDIA. The list is in the same
+    // order as the system monitor's gpu0, gpu1... (sorted by device path).
+    property var gpus: []          // [{boot: drives the screen, canSleep, awake}]
+    readonly property string gpuScan: "sh -c 'for c in /sys/class/drm/card[0-9]*; do "
+        + "case $c in *-*) continue;; esac; d=$(readlink -f $c/device) || continue; "
+        + "echo \"$d $(cat $c/device/boot_vga 2>/dev/null || echo 0) $(cat $c/device/power/control 2>/dev/null || echo on) "
+        + "$(cat $c/device/power/runtime_status 2>/dev/null || echo active)\"; "
+        + "done | sort | cut -d\" \" -f2-'"
+    P5Support.DataSource {
+        engine: "executable"
+        interval: 5000
+        connectedSources: root.hidden ? [] : [root.gpuScan]
+        onNewData: (source, data) => {
+            const list = []
+            for (const l of String(data.stdout || "").trim().split("\n")) {
+                const f = l.trim().split(/\s+/)
+                if (f.length >= 3) list.push({ boot: f[0] === "1", canSleep: f[1] === "auto", awake: f[2] !== "suspended" })
+            }
+            if (JSON.stringify(list) !== JSON.stringify(root.gpus)) root.gpus = list
+        }
+    }
+    readonly property int gpuIndex: {
+        let boot = 0
+        for (let i = 0; i < gpus.length; i++) {
+            if (!gpus[i].boot && gpus[i].canSleep && gpus[i].awake) return i   // separate chip in use
+            if (gpus[i].boot) boot = i
+        }
+        return boot
+    }
+    readonly property bool dgpuAsleep: gpus.some(g => !g.boot && g.canSleep && !g.awake)
+    readonly property string gpu: "gpu/gpu" + gpuIndex
+    Sensors.Sensor { id: gpuUse;  sensorId: root.gpu + "/usage";          updateRateLimit: root.rate; enabled: !root.hidden && root.gpus.length > 0 }
+    Sensors.Sensor { id: gpuTemp; sensorId: root.gpu + "/temperature";    updateRateLimit: root.rate; enabled: !root.hidden && root.gpus.length > 0 }
+    readonly property bool hasGpu: gpuUse.status === Sensors.Sensor.Ready
 
     // -1 when there is no real reading (some graphics chips report 0 °C)
     function num(sensor, isTemp) {
@@ -127,7 +162,7 @@ PlasmoidItem {
                         font.letterSpacing: 1
                     }
                     PlasmaComponents3.Label {
-                        text: isCpu ? root.line(cpuTemp, cpuUse) : root.line(gpuTemp, root.gpuUse)
+                        text: isCpu ? root.line(cpuTemp, cpuUse) : root.line(gpuTemp, gpuUse)
                         // hot: the number turns red
                         color: (root.showTemps && temp >= 85) ? root.red : Kirigami.Theme.textColor
                         font.features: { "tnum": 1 }
