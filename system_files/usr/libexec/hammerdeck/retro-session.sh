@@ -28,4 +28,9 @@ fi
 # Gamescope over ES-DE
 /usr/libexec/hammerdeck/scraper-overlay &
 
+# Keyboard controls for the PS2, PS3, Xbox and 3DS emulators while no controller
+# is connected; the controller setup again as soon as one is (retro-input).
+/usr/libexec/hammerdeck/retro-input apply >/dev/null 2>&1 || true
+/usr/libexec/hammerdeck/retro-input watch >/dev/null 2>&1 &
+
 exec flatpak run net.retrodeck.retrodeck

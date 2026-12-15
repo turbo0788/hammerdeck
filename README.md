@@ -26,6 +26,7 @@ HammerDeck is a [bootc](https://bootc.dev) image. GitHub builds it every day on 
 | `system_files/usr/share/gamescope-session-plus/sessions.d/hammerdeck-retro` | Runs Retro Mode through Bazzite's Gamemode session runner, and goes to the desktop when ES-DE quits |
 | `system_files/usr/libexec/hammerdeck/retro-session.sh` | Starts RetroDECK inside the Retro Mode session (after es-sync) |
 | `system_files/usr/libexec/hammerdeck/es-sync` | Puts the Steam library and the HammerDeck menu (Game Mode, Desktop, Restart, Power Off, Scrape Game Art) into ES-DE |
+| `system_files/usr/libexec/hammerdeck/retro-input` | Keyboard controls for the PS2, PS3, Xbox and 3DS emulators in Retro Mode when no controller is connected (see Retro Mode) |
 | `system_files/usr/libexec/hammerdeck/scraper`, `scraper-overlay` | The **background scraper** and its progress box (see Retro Mode) |
 | `system_files/usr/share/hammerdeck/es-de/hammerdeck-es-de/` | The HammerDeck theme for ES-DE (Retro Mode's menu); `es-sync` copies it into RetroDECK |
 | `system_files/usr/lib/hammerdeck/hdappinfo.py` | Reads game details for ES-DE from Steam's own files (`appinfo.vdf` and the library cache) |
@@ -200,6 +201,18 @@ How the launch works: ES-DE runs inside the RetroDECK flatpak, so it starts `/us
 **Steam tiles:** HammerDeck adds its tiles (Retro Mode, RetroDECK, Install Windows Game), with artwork, the first time Steam has been running for a minute after login. They're added once; if you remove one from Steam, it stays removed. The artwork shows after the next Steam restart. To redo the setup, delete `~/.local/share/hammerdeck/user-setup.json` and log in again.
 
 How it works: Retro Mode is a `gamescope-session-plus` client, the same runner Bazzite uses for Gamemode, so screen rotation, handheld quirks and resolution behave the same. The tile runs `steamosctl switch-to-desktop-mode hammerdeck-retro.desktop`, the same command Steam's "Switch to Desktop" uses with a different session. The Retro Mode artwork comes from `python3 branding/make_steam_art.py` (output in `build_files/branding/steam/`).
+
+**No controller? The keyboard works.** RetroDECK sets its emulators up for a controller, so on a laptop with none connected the PS2, PS3, Xbox and 3DS games didn't respond to the keyboard. Now, while Retro Mode runs, `retro-input` checks every few seconds: with no controller, those emulators use the keyboard; plug in or pair one and they go back to exactly the controller setup they had (switching happens when the emulator isn't open, so plug the controller in before starting a game). ES-DE's menus and the RetroArch systems (NES, SNES, GBA, N64, DS, Genesis, ...) already work with both.
+
+| System | Keyboard |
+|---|---|
+| PS2 (always works next to the controller) | Arrows = D-pad, W A S D = left stick, I J K L = △ □ ✕ ○, Enter = Start, Backspace = Select, Q / E = L1 / R1, 1 / 3 = L2 / R2 |
+| PS3 | Arrows = D-pad, W A S D = left stick, Z X C V = □ ✕ ○ △, Enter = Start, Space = Select, Q / E = L1 / R1, R / T = L2 / R2, Backspace = PS button |
+| 3DS | Arrows = circle pad, T F G H = D-pad, A S Z X = A B Y X, M = Start, N = Select, Q / W = L / R |
+| Xbox | xemu's own keyboard layout |
+| Everything else (RetroArch) | Arrows, X / Z = A / B, S / A = X / Y, Q / W = L / R, Enter = Start, Right Shift = Select, M = menu |
+
+`retro-input status` shows what's connected and which controls each emulator has; the first original of each settings file is kept in `~/.local/state/hammerdeck/retro-input/original/`.
 
 **Background scraper (game art without the waiting):** ES-DE's own scraper takes over the whole screen until it's done. HammerDeck has its own that works in the background, like Batocera's: a small box in the top-right corner shows the system, the game and a progress bar on top of ES-DE, and you keep browsing and playing (the box hides while a game is being played). It never takes the mouse, keyboard or controller.
 

@@ -1,0 +1,310 @@
+#!/usr/bin/python3
+"""Retro Mode: keyboard controls when no controller is connected.
+
+RetroDECK sets its standalone emulators up for a controller only (a Steam Deck's),
+so with no controller plugged in, PS2, PS3, Xbox and 3DS games didn't respond to
+the keyboard. (Everything RetroArch runs (NES, SNES, GBA, N64, DS, Genesis...)
+and ES-DE's menus already work with both.) This fixes that:
+
+  PS2 (PCSX2)    each button gets a keyboard key next to its controller button, so
+                 both always work; nothing to switch
+  PS3 (RPCS3)    one device per player, so it switches: the keyboard while no
+  Xbox (xemu)    controller is connected, and back to exactly the controller
+  3DS (Azahar)   setup that was there before as soon as one is
+
+Switching only happens while that emulator isn't running (they read their
+settings when they start, and write them back when they close).
+
+    retro-input watch     check every few seconds while Retro Mode runs
+                          (started by retro-session.sh; stops with it)
+    retro-input apply     check once now
+    retro-input status    show what's connected and which controls each uses
+
+Keyboard keys (also in the README):
+  PS2   arrows = D-pad, W A S D = left stick, I J K L = triangle/square/cross/circle,
+        Enter = Start, Backspace = Select, Q/E = L1/R1, 1/3 = L2/R2
+  PS3   arrows = D-pad, W A S D = left stick, Z X C V = square/cross/circle/triangle,
+        Enter = Start, Space = Select, Q/E = L1/R1, R/T = L2/R2, Backspace = PS
+  3DS   arrows = circle pad, T F G H = D-pad, A S Z X = A B Y X, M = Start,
+        N = Select, Q/W = L/R
+  Xbox  xemu's own keyboard layout
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.environ.get("HD_TEST_HOME") or os.path.expanduser("~")      # HD_TEST_HOME: tests
+CFG = f"{HOME}/.var/app/net.retrodeck.retrodeck/config"
+STATE = (f"{HOME}/.local/state/hammerdeck/retro-input" if os.environ.get("HD_TEST_HOME") else
+         os.path.join(os.environ.get("XDG_STATE_HOME", f"{HOME}/.local/state"), "hammerdeck", "retro-input"))
+MODE_FILE = os.path.join(STATE, "mode.json")       # which controls each emulator has now
+
+PCSX2 = f"{CFG}/PCSX2/inis/PCSX2.ini"
+RPCS3 = f"{CFG}/rpcs3/input_configs/global/Default.yml"
+XEMU = f"{CFG}/xemu/xemu.toml"
+AZAHAR = f"{CFG}/azahar-emu/qt-config.ini"
+PROCS = {"rpcs3": ["rpcs3"], "xemu": ["xemu"],                    # program names
+         "azahar": ["azahar", "azahar-qt", "citra-qt"]}
+
+
+def controller_connected():
+    """A game controller (joystick device) is plugged in or paired."""
+    if os.environ.get("HD_FAKE_PAD") in ("0", "1"):       # for testing
+        return os.environ["HD_FAKE_PAD"] == "1"
+    try:
+        with open("/proc/bus/input/devices") as f:
+            return any(re.search(r"^H: Handlers=.*\bjs\d+", block, re.M)
+                       for block in f.read().split("\n\n"))
+    except OSError:
+        return True    # can't tell: leave the controller setup alone
+
+
+def running(names):
+    """The emulator is open (matched by its program name, not its arguments)."""
+    return any(subprocess.run(["pgrep", "-ix", n], capture_output=True).returncode == 0
+               for n in names)
+
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def write(path, text):
+    """Replace the file in one step, keeping a one-time copy of the original."""
+    os.makedirs(f"{STATE}/original", exist_ok=True)
+    first = f"{STATE}/original/{os.path.basename(path)}"
+    if not os.path.exists(first):
+        shutil.copy2(path, first)
+    tmp = path + ".hd-tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+
+
+def saved(name):
+    try:
+        with open(f"{STATE}/{name}.controller") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def save(name, text):
+    os.makedirs(STATE, exist_ok=True)
+    with open(f"{STATE}/{name}.controller", "w") as f:
+        f.write(text)
+
+
+# ---------------------------------------------------------------- PS2: PCSX2
+PCSX2_KEYS = {
+    "Up": "Up", "Right": "Right", "Down": "Down", "Left": "Left",
+    "Triangle": "I", "Circle": "L", "Cross": "K", "Square": "J",
+    "Select": "Backspace", "Start": "Return",
+    "L1": "Q", "L2": "1", "R1": "E", "R2": "3", "L3": "2", "R3": "4",
+    "LUp": "W", "LRight": "D", "LDown": "S", "LLeft": "A",
+    "RUp": "T", "RRight": "H", "RDown": "G", "RLeft": "F",
+}
+
+
+def pcsx2():
+    """Add keyboard keys to player 1's buttons (once); controller buttons stay."""
+    if not os.path.exists(PCSX2):
+        return "not installed"
+    text = read(PCSX2)
+    m = re.search(r"^\[Pad1\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    if not m:
+        return "no player 1 section"
+    # PCSX2 keeps a button's extra bindings as more lines with the same name
+    # ("A & B" would mean pressing both together).
+    body, changed = m.group(1), False
+    for button, key in PCSX2_KEYS.items():
+        lines = list(re.finditer(rf"^{re.escape(button)} = (.*)$", body, re.M))
+        if not lines or any("Keyboard/" in x.group(1) for x in lines):
+            continue
+        end = lines[-1].end()
+        body = body[:end] + f"\n{button} = Keyboard/{key}" + body[end:]
+        changed = True
+    if changed:
+        write(PCSX2, text[:m.start(1)] + body + text[m.end(1):])
+        return "keyboard keys added"
+    return "keyboard and controller"
+
+
+# ---------------------------------------------------------------- PS3: RPCS3
+RPCS3_KEYS = {
+    "Left Stick Left": "A", "Left Stick Down": "S", "Left Stick Right": "D", "Left Stick Up": "W",
+    "Right Stick Left": "Home", "Right Stick Down": "PgDown", "Right Stick Right": "End",
+    "Right Stick Up": "PgUp",
+    "Start": "Return", "Select": "Space", "PS Button": "Backspace",
+    "Square": "Z", "Cross": "X", "Circle": "C", "Triangle": "V",
+    "Left": "Left", "Down": "Down", "Right": "Right", "Up": "Up",
+    "R1": "E", "R2": "T", "R3": "G", "L1": "Q", "L2": "R", "L3": "F",
+}
+
+
+def player1(text):
+    """(start, end) of RPCS3's "Player 1 Input:" block."""
+    m = re.search(r"^Player 1 Input:\n(?:(?:  .*)?\n)*", text, re.M)
+    return (m.start(), m.end()) if m else None
+
+
+def rpcs3(keyboard):
+    if not os.path.exists(RPCS3):
+        return "not installed"
+    text = read(RPCS3)
+    span = player1(text)
+    if not span:
+        return "no player 1 section"
+    block = text[span[0]:span[1]]
+    is_kb = re.search(r"^  Handler: Keyboard$", block, re.M) is not None
+    if keyboard and not is_kb:
+        save("rpcs3", block)
+        new = re.sub(r"^  Handler: .*$", "  Handler: Keyboard", block, count=1, flags=re.M)
+        new = re.sub(r"^  Device: .*$", "  Device: Keyboard", new, count=1, flags=re.M)
+        for k, v in RPCS3_KEYS.items():
+            new = re.sub(rf"^    {re.escape(k)}: .*$", f"    {k}: {v}", new, count=1, flags=re.M)
+        write(RPCS3, text[:span[0]] + new + text[span[1]:])
+        return "switched to keyboard"
+    if not keyboard and is_kb:
+        old = saved("rpcs3")
+        if old:
+            write(RPCS3, text[:span[0]] + old + text[span[1]:])
+            return "switched back to the controller"
+    return "keyboard" if is_kb else "controller"
+
+
+# ---------------------------------------------------------------- Xbox: xemu
+def xemu(keyboard):
+    if not os.path.exists(XEMU):
+        return "not installed"
+    text = read(XEMU)
+    m = re.search(r"^port1 = '([^']*)'$", text, re.M)
+    cur = m.group(1) if m else None
+    if keyboard and cur != "keyboard":
+        save("xemu", cur or "")
+        if m:
+            text = text[:m.start()] + "port1 = 'keyboard'" + text[m.end():]
+        elif re.search(r"^\[input\.bindings\]$", text, re.M):
+            text = re.sub(r"^\[input\.bindings\]$", "[input.bindings]\nport1 = 'keyboard'", text,
+                          count=1, flags=re.M)
+        else:
+            text += "\n[input.bindings]\nport1 = 'keyboard'\n"
+        write(XEMU, text)
+        return "switched to keyboard"
+    if not keyboard and cur == "keyboard":
+        old = saved("xemu")
+        if old is not None:
+            if old:
+                text = text[:m.start()] + f"port1 = '{old}'" + text[m.end():]
+            else:
+                text = text[:m.start()] + text[m.end():].lstrip("\n")
+            write(XEMU, text)
+            return "switched back to the controller"
+    return "keyboard" if cur == "keyboard" else "controller"
+
+
+# ---------------------------------------------------------------- 3DS: Azahar
+def az_key(code):
+    return f'"code:{code},engine:keyboard"'
+
+
+def az_analog(up, down, left, right, mod=68):
+    def k(c):
+        return f"code$0{c}$1engine$0keyboard"
+    return (f'"down:{k(down)},engine:analog_from_button,left:{k(left)},modifier:{k(mod)},'
+            f'modifier_scale:0.500000,right:{k(right)},up:{k(up)}"')
+
+
+# Qt key codes: letters are their capital ASCII codes, arrows 0x01000012-15
+AZAHAR_KEYS = {
+    "button_a": az_key(65), "button_b": az_key(83), "button_x": az_key(88), "button_y": az_key(90),
+    "button_up": az_key(84), "button_down": az_key(71), "button_left": az_key(70),
+    "button_right": az_key(72), "button_l": az_key(81), "button_r": az_key(87),
+    "button_start": az_key(77), "button_select": az_key(78), "button_zl": az_key(49),
+    "button_zr": az_key(50), "button_home": az_key(66),
+    "circle_pad": az_analog(16777235, 16777237, 16777234, 16777236),
+    "c_stick": az_analog(73, 75, 74, 76),
+}
+
+
+def azahar(keyboard):
+    if not os.path.exists(AZAHAR):
+        return "not installed"
+    text = read(AZAHAR)
+    prof = re.search(r"^profile=(\d+)$", text, re.M)
+    n = int(prof.group(1)) + 1 if prof else 1           # Qt lists count from 1
+    lines = {k: re.search(rf"^profiles\\{n}\\{k}=(.*)$", text, re.M) for k in AZAHAR_KEYS}
+    lines = {k: m for k, m in lines.items() if m}
+    if not lines:
+        return "no controls section"
+    is_kb = all("engine:keyboard" in m.group(1) or "engine$0keyboard" in m.group(1)
+                for m in lines.values())
+    if keyboard and not is_kb:
+        save("azahar", json.dumps({k: m.group(1) for k, m in lines.items()}))
+        for k in lines:
+            text = re.sub(rf"^profiles\\{n}\\{k}=.*$", lambda _m, k=k: f"profiles\\{n}\\{k}={AZAHAR_KEYS[k]}",
+                          text, count=1, flags=re.M)
+        write(AZAHAR, text)
+        return "switched to keyboard"
+    if not keyboard and is_kb:
+        old = saved("azahar")
+        if old:
+            for k, v in json.loads(old).items():
+                text = re.sub(rf"^profiles\\{n}\\{k}=.*$", lambda _m, k=k, v=v: f"profiles\\{n}\\{k}={v}",
+                              text, count=1, flags=re.M)
+            write(AZAHAR, text)
+            return "switched back to the controller"
+    return "keyboard" if is_kb else "controller"
+
+
+# ---------------------------------------------------------------- main
+def apply():
+    keyboard = not controller_connected()
+    result = {"controller connected": not keyboard, "PS2": pcsx2()}
+    for label, fn, proc in (("PS3", rpcs3, "rpcs3"), ("Xbox", xemu, "xemu"), ("3DS", azahar, "azahar")):
+        if running(PROCS[proc]):
+            result[label] = "running: left as it is until it closes"
+            continue
+        try:
+            result[label] = fn(keyboard)
+        except Exception as e:          # one emulator's odd file never stops the others
+            result[label] = f"error: {e}"
+    os.makedirs(STATE, exist_ok=True)
+    with open(MODE_FILE, "w") as f:
+        json.dump(result, f, indent=1)
+    return result
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if what == "apply":
+        print(json.dumps(apply(), indent=1))
+    elif what == "watch":
+        parent = os.getppid()
+        last = None
+        while True:
+            now = controller_connected()
+            if now != last or int(time.time()) % 30 < 3:   # on change, and now and then
+                apply()
+                last = now
+            time.sleep(3)
+            if parent != 1 and not os.path.exists(f"/proc/{parent}"):
+                break                                       # Retro Mode closed
+    elif what == "status":
+        print("controller connected:", controller_connected())
+        try:
+            print(read(MODE_FILE))
+        except OSError:
+            print("not run yet")
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
