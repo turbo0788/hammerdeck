@@ -7,8 +7,9 @@ Runs for the whole session and only shows while hammerdeck-scraper is working
 (it reads ~/.local/state/hammerdeck/scraper.json), and hides while a game
 started from ES-DE is being played:
 - KDE desktop: started by /etc/xdg/autostart/hammerdeck-scraper-overlay.desktop. A
-  layer-shell window, plus a Plasma job (the progress entry in the system tray,
-  with Pause and Stop buttons).
+  Plasma job (the progress entry in the system tray, with Pause and Stop buttons),
+  plus the box as a layer-shell window only while ES-DE is open (full screen, where
+  the tray can't be seen).
 - Retro Mode (Gamescope): started by retro-session.sh. An X11 window marked as a
   Gamescope overlay (GAMESCOPE_EXTERNAL_OVERLAY, like MangoHud's), which Gamescope
   draws on top of ES-DE.
@@ -58,6 +59,12 @@ def game_running():
         return any(subprocess.run(["pgrep", "-P", p], stdout=subprocess.DEVNULL).returncode == 0 for p in pids)
     except OSError:
         return False
+
+
+def esde_open():
+    """ES-DE (Retro Mode) is running."""
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "es-de"],
+                          stdout=subprocess.DEVNULL).returncode == 0
 
 
 def read_state():
@@ -162,13 +169,21 @@ class Overlay(Gtk.Window):
         self.started = time.time()
         self.last_state = None
         self.in_game = False
+        self.esde = GAMESCOPE
         self.job = None if GAMESCOPE else PlasmaJob()
         GLib.timeout_add(500, self.poll)
         GLib.timeout_add(50, self.tick)
 
+    def click_through(self):
+        win = self.get_window()
+        if win:
+            win.input_shape_combine_region(cairo.Region(), 0, 0)
+            if not GAMESCOPE:
+                win.set_pass_through(True) if hasattr(win, "set_pass_through") else None
+
     def on_realize(self, *_):
         win = self.get_window()
-        win.input_shape_combine_region(cairo.Region(), 0, 0)   # click-through
+        self.click_through()
         if GAMESCOPE:
             try:
                 from Xlib import display, Xatom
@@ -200,9 +215,14 @@ class Overlay(Gtk.Window):
         want = s in ("scraping", "paused") or time.time() < self.end_until
         if want and int(time.time() * 2) % 4 == 0:   # every 2 s
             self.in_game = game_running()
-        want = want and not self.in_game
+            # On the desktop the box is only for ES-DE full screen; otherwise the
+            # tray's progress entry (Pause / Cancel) shows it, and a box pinned over
+            # every window would only get in the way.
+            self.esde = GAMESCOPE or esde_open()
+        want = want and not self.in_game and self.esde
         if want and not self.get_visible():
             self.show_all()
+            self.click_through()
         elif not want and self.get_visible():
             self.hide()
         self.area.queue_draw()
