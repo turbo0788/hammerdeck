@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """Retro Mode: keyboard controls when no controller is connected.
 
-RetroDECK sets its standalone emulators up for a controller only (a Steam Deck's),
+It also shows keyboard keys instead of Xbox buttons in ES-DE's prompt bar
+(picked when Retro Mode opens). RetroDECK sets its standalone emulators up for a controller only (a Steam Deck's),
 so with no controller plugged in, PS2, PS3, Xbox and 3DS games didn't respond to
 the keyboard. (Everything RetroArch runs (NES, SNES, GBA, N64, DS, Genesis...)
 and ES-DE's menus already work with both.) This fixes that:
@@ -263,10 +264,37 @@ def azahar(keyboard):
     return "keyboard" if is_kb else "controller"
 
 
+# ------------------------------------------------- ES-DE's button prompts
+def es_settings_theme_dir():
+    try:
+        m = re.search(r'name="UserThemeDirectory" value="([^"]*)"',
+                      read(f"{CFG}/ES-DE/settings/es_settings.xml"))
+    except OSError:
+        m = None
+    return (m and m.group(1)) or f"{HOME}/retrodeck/ES-DE/themes"
+
+
+def prompts(keyboard):
+    """Keyboard keys or controller buttons in the prompt bar (HammerDeck theme).
+    ES-DE reads it when it starts, so this is done before it opens."""
+    d = os.path.join(es_settings_theme_dir(), "hammerdeck-es-de")
+    src = os.path.join(d, "help-keyboard.xml" if keyboard else "help-controller.xml")
+    dst = os.path.join(d, "help-icons.xml")
+    if not os.path.exists(src):
+        return "theme not installed"
+    if not (os.path.exists(dst) and read(dst) == read(src)):
+        tmp = dst + ".hd-tmp"
+        shutil.copyfile(src, tmp)
+        os.replace(tmp, dst)
+    return "keyboard keys" if keyboard else "controller buttons"
+
+
 # ---------------------------------------------------------------- main
 def apply():
     keyboard = not controller_connected()
     result = {"controller connected": not keyboard, "PS2": pcsx2()}
+    if not running(["es-de"]):
+        result["Menus"] = prompts(keyboard)
     for label, fn, proc in (("PS3", rpcs3, "rpcs3"), ("Xbox", xemu, "xemu"), ("3DS", azahar, "azahar")):
         if running(PROCS[proc]):
             result[label] = "running: left as it is until it closes"

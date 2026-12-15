@@ -1,0 +1,8 @@
+<!-- Controller pictures in the button prompts: ES-DE's own (a controller is
+     connected). retro-input copies this or help-keyboard.xml to help-icons.xml. -->
+<theme>
+    <view name="system, gamelist">
+        <helpsystem name="help">
+        </helpsystem>
+    </view>
+</theme>

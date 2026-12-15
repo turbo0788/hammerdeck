@@ -28,6 +28,8 @@
     <include>/app/retrodeck/components/es-de/share/es-de/themes/slate-es-de/${system.theme}/systeminfo.xml</include>
     <include>./systems/${system.theme}.xml</include>
     <include>./sounds.xml</include>
+    <!-- keyboard keys or controller buttons in the prompt bar (retro-input picks) -->
+    <include>./help-icons.xml</include>
 
     <variant name="all">
         <view name="system, gamelist">
@@ -43,7 +45,7 @@
                 <fontPath>${semiBoldFont}</fontPath>
                 <fontSize>0.032</fontSize>
                 <color>${textLight}</color>
-                <format>%H:%M</format>
+                <format>%-I:%M %p</format>
             </clock>
             <systemstatus name="systemStatus">
                 <pos>0.975 0.045</pos>

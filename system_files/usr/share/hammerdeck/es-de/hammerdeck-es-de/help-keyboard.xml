@@ -1,0 +1,25 @@
+<!-- Keyboard keys in the button prompts (no controller connected). Written by
+     branding/make_key_icons.py; retro-input copies it to help-icons.xml. -->
+<theme>
+    <view name="system, gamelist">
+        <helpsystem name="help">
+            <customButtonIcon button="button_a_XBOX">./images/keys/button_a_XBOX.png</customButtonIcon>
+            <customButtonIcon button="button_b_XBOX">./images/keys/button_b_XBOX.png</customButtonIcon>
+            <customButtonIcon button="button_x_XBOX">./images/keys/button_x_XBOX.png</customButtonIcon>
+            <customButtonIcon button="button_y_XBOX">./images/keys/button_y_XBOX.png</customButtonIcon>
+            <customButtonIcon button="button_back_XBOX">./images/keys/button_back_XBOX.png</customButtonIcon>
+            <customButtonIcon button="button_start_XBOX">./images/keys/button_start_XBOX.png</customButtonIcon>
+            <customButtonIcon button="button_back_XBOX360">./images/keys/button_back_XBOX360.png</customButtonIcon>
+            <customButtonIcon button="button_start_XBOX360">./images/keys/button_start_XBOX360.png</customButtonIcon>
+            <customButtonIcon button="button_l">./images/keys/button_l.png</customButtonIcon>
+            <customButtonIcon button="button_r">./images/keys/button_r.png</customButtonIcon>
+            <customButtonIcon button="button_lr">./images/keys/button_lr.png</customButtonIcon>
+            <customButtonIcon button="button_lt">./images/keys/button_lt.png</customButtonIcon>
+            <customButtonIcon button="button_rt">./images/keys/button_rt.png</customButtonIcon>
+            <customButtonIcon button="thumbstick_click">./images/keys/thumbstick_click.png</customButtonIcon>
+            <customButtonIcon button="dpad_updown">./images/keys/dpad_updown.png</customButtonIcon>
+            <customButtonIcon button="dpad_leftright">./images/keys/dpad_leftright.png</customButtonIcon>
+            <customButtonIcon button="dpad_all">./images/keys/dpad_all.png</customButtonIcon>
+        </helpsystem>
+    </view>
+</theme>
