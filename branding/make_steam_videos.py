@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """
-HammerDeck Steam Game Mode videos, animated from the 4K boot screen's own layers
+HammerDeck Steam Game Mode videos: the forge emblem (forge.py) and the 4K boot screen's layers
 (build_files/branding/plymouth/*.png, drawn by make_bootscreen.py), so Game Mode's
 start-up and sleep animations match the boot and shutdown screens.
 
   build_files/branding/startup.webm   3840x2160, ~5.2 s: on black, a streak of light
-      whooshes across, the hammer strikes the anvil with a flash and a clang, the
-      emblem's neon flickers on with an electric buzz, HAMMERDECK OS lights up,
-      "SYSTEM INITIALIZING" and the bar fill, then it fades out.
-  build_files/branding/suspend.webm   450x450, 1 s: the neon emblem flickers out
-      with a power-down sound.
+      whooshes across, the wallpaper's hammer (forge.py) drops onto the HAMMERDECK
+      anvil with a flash and a clang, the blow lights the anvil's cracks up with an
+      electric buzz, "SYSTEM INITIALIZING" and the bar fill, then it fades out.
+  build_files/branding/suspend.webm   450x450, 1 s: the emblem's glow flickers out
+      with a power-down sound and it fades into the dark.
 
 Same timeline as build_files/plymouth/hammerdeck.script (50 ticks a second).
 Sounds are synthesized with numpy, like make_sounds.py.
 
-Needs numpy, Pillow and ffmpeg (libvpx-vp9, libvorbis).
+Needs numpy, Pillow, opencv-python-headless and ffmpeg (libvpx-vp9, libvorbis).
 Run from the repo root: python3 branding/make_steam_videos.py
 """
 import math
@@ -157,7 +157,6 @@ def startup_audio(dur):
     place(buf, whoosh(8 / TPS + 0.1), 0)                 # the streak of light
     place(buf, clang(), 8 / TPS)                         # the hammer strikes
     flicker_buzz(buf, 8, 0.8)                            # neon ignites
-    flicker_buzz(buf, 40, 0.5)                           # lettering
     # steady neon hum once lit
     on = (t > 38 / TPS)
     hum = sum(np.sin(2 * math.pi * 120 * k * t) / k for k in (1, 2, 3)) * 0.05 * on
@@ -208,16 +207,49 @@ def encode(frames_fn, n, size, audio, out):
 BAR_A, BAR_B = 85, 225          # ticks: the bar fills
 
 
+def scaled(rgba, k):
+    """Resize a float straight-alpha RGBA layer by k (premultiplied, no dark fringes)."""
+    import cv2
+    h, w = rgba.shape[:2]
+    pm = rgba.copy()
+    pm[..., :3] *= pm[..., 3:4]
+    pm = cv2.resize(pm, (max(1, round(w * k)), max(1, round(h * k))), interpolation=cv2.INTER_AREA)
+    pm[..., :3] /= np.maximum(pm[..., 3:4], 1e-6)
+    return np.clip(pm, 0, 1)
+
+
+def ease_in(x):
+    return x * x
+
+
 def main():
+    import forge
     L = layout()
-    lay = {n: load(n + ".png") for n in ("anvil", "neon", "glow", "title", "sub-boot", "dot", "bar", "spark",
-                                         "streak", "flash")}
+    lay = {n: load(n + ".png") for n in ("sub-boot", "dot", "bar", "spark", "streak", "flash")}
+    # the forge emblem (the wallpaper's hammer and anvil), in pieces
+    EH = 640                                        # emblem height at 4K, above the subtitle
+    parts = forge.emblem_layers()
+    k = EH / parts["anvil"].shape[0]
+    em = {n: scaled(v, k) for n, v in parts.items()}
+    ew = em["anvil"].shape[1]
+    ex, ey = (W - ew) / 2, L["sub_boot_y"] - 50 - EH
+    fa = em["flash"][..., 3]
+    ys, xs = np.nonzero(fa > 0.3)
+    hx, hy = ex + xs.mean(), ey + ys.mean()          # where the hammer hits
     sub_w, sub_h = lay["sub-boot"].shape[1], lay["sub-boot"].shape[0]
     dot_h = lay["dot"].shape[0]
     state = {"tick": 0.0, "prog": 0.0}
 
     END = 260                          # ticks: 5.2 s
     n_frames = int(END / TPS * FPS)
+    LIFT = 260                         # how high the hammer starts above the anvil
+
+    def hammer_y(t):
+        if t < 8:                                   # falls, faster and faster, strikes at 8
+            return -LIFT * (1 - ease_in(ramp(t, 0, 8)))
+        if t < 34:                                  # a small bounce back, then settles
+            return -26 * math.sin(math.pi * ramp(t, 8, 34))
+        return 0.0
 
     def startup_frame(i):
         t = i * TPS / FPS
@@ -225,19 +257,22 @@ def main():
         state["tick"] = t
         fade_out = 1 - ramp(t, 235, END)
         c = Canvas(W, H)
-        c.put(lay["flash"], L["flash_x"], L["flash_y"], ramp(t, 4, 8) * (1 - ramp(t, 10, 45)))
-        c.put(lay["anvil"], L["anvil_x"], L["anvil_y"], ramp(t, 6, 24) * fade_out)
-        breathe = 0.78 + 0.22 * math.sin(t / 30)
-        n = flicker(t - 8) * fade_out
-        c.put(lay["glow"], L["glow_x"], L["glow_y"], n * breathe * 0.9)
-        c.put(lay["neon"], L["neon_x"], L["neon_y"], n)
-        c.put(lay["streak"], L["streak_x"], L["streak_y"], ramp(t, 0, 6) * (1 - ramp(t, 8, 34)))
-        c.put(lay["title"], L["title_x"], L["title_y"], flicker(t - 40) * (0.9 + 0.1 * math.sin(t / 30)) * fade_out)
+        lit = ramp(t, 8, 26)                        # the blow lights the anvil up
+        breathe = 0.82 + 0.18 * math.sin(t / 30)
+        c.put(em["glow"], ex, ey, lit * breathe * fade_out)
+        c.put(em["anvil"] * np.array([0.35 + 0.65 * lit] * 3 + [1], np.float32), ex, ey,
+              ramp(t, 0, 8) * fade_out)
+        c.put(em["hammer"], ex, ey + hammer_y(t), ramp(t, 0, 5) * fade_out)
+        c.put(em["flash"], ex, ey, ramp(t, 7.5, 8.5) * (0.55 + 0.45 * (1 - ramp(t, 9, 60))) * fade_out)
+        fl = lay["flash"]
+        c.put(fl, hx - fl.shape[1] / 2, hy - fl.shape[0] / 2, ramp(t, 7, 8) * (1 - ramp(t, 10, 45)))
+        st = lay["streak"]
+        c.put(st, hx - st.shape[1] / 2, hy - st.shape[0] / 2, ramp(t, 0, 6) * (1 - ramp(t, 8, 34)))
         s = ramp(t, 70, 95) * fade_out
         c.put(lay["sub-boot"], L["sub_boot_x"], L["sub_boot_y"], s)
-        k = int(t // 20) % 4
+        kk = int(t // 20) % 4
         for d in range(3):
-            if k > d:
+            if kk > d:
                 c.put(lay["dot"], L["sub_boot_x"] + sub_w + 6 + d * 19, L["sub_boot_y"] + sub_h - dot_h, s)
         c.put(lay["bar"], L["bar_x"], L["bar_y"], s)
         target = ramp(t, BAR_A, BAR_B)
@@ -249,25 +284,25 @@ def main():
 
     encode(startup_frame, n_frames, (W, H), startup_audio(END / TPS), os.path.join(OUT, "startup.webm"))
 
-    # suspend: the anvil + neon, square crop around the anvil, scaled to 450x450
-    ax, ay = L["glow_x"], L["glow_y"]
-    gw, gh = lay["glow"].shape[1], lay["glow"].shape[0]
-    side = max(gw, gh)
-    cx, cy = ax + gw / 2, ay + gh / 2
-    box = (int(cx - side / 2), int(cy - side / 2))
+    # suspend: the emblem in a square, 450x450: the glow and the blow's flash go out
+    # with the power-down sound, then the hammer and anvil fade into the dark
     S = 450
     SDUR = 50                          # ticks: 1 s
+    ks = (S * 0.92) / max(parts["anvil"].shape[:2])
+    sm = {n: scaled(v, ks) for n, v in parts.items()}
+    sx0 = (S - sm["anvil"].shape[1]) / 2
+    sy0 = (S - sm["anvil"].shape[0]) / 2
 
     def suspend_frame(i):
         t = i * TPS / FPS
-        c = Canvas(side, side)
+        c = Canvas(S, S)
         out = 1 - ramp(t, 30, 50)
         nf = 0 if t >= 30 else 1 - flicker(t)
-        c.put(lay["anvil"], L["anvil_x"] - box[0], L["anvil_y"] - box[1], out)
-        c.put(lay["glow"], L["glow_x"] - box[0], L["glow_y"] - box[1], nf * 0.8)
-        c.put(lay["neon"], L["neon_x"] - box[0], L["neon_y"] - box[1], nf)
-        img = Image.fromarray(c.frame()).resize((S, S), Image.LANCZOS)
-        return np.asarray(img)
+        c.put(sm["glow"], sx0, sy0, nf * 0.9)
+        c.put(sm["anvil"] * np.array([0.4 + 0.6 * nf] * 3 + [1], np.float32), sx0, sy0, out)
+        c.put(sm["hammer"], sx0, sy0, out)
+        c.put(sm["flash"], sx0, sy0, nf)
+        return c.frame()
 
     encode(suspend_frame, int(SDUR / TPS * FPS), (S, S), suspend_audio(SDUR / TPS),
            os.path.join(OUT, "suspend.webm"))

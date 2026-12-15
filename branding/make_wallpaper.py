@@ -146,9 +146,16 @@ def render(oled):
     rgb = add(rgb, glow[..., 3].astype(np.float32) / 255, (255, 38, 38), 0.9)
     rgb = over(rgb, body)
     rgb = over(rgb, neon)
-    title, tx, ty = bs.neon_title("HAMMERDECK", 1410)
-    t = np.zeros((H, W, 4), np.uint8)
+    # the HAMMERDECK lettering from the default wallpaper (forge.py), where the neon
+    # title used to be and about as wide
+    import forge
+    old, ox, oy = bs.neon_title("HAMMERDECK", 1410)
+    title = Image.fromarray(forge.forge_title("HAMMERDECK", 150))
+    title = title.resize((round(old.width * 1.02), round(title.height * old.width * 1.02 / title.width)),
+                         Image.LANCZOS)
     tw, th = title.size
+    tx, ty = round(ox + old.width / 2 - tw / 2), round(oy + old.height / 2 - th / 2)
+    t = np.zeros((H, W, 4), np.uint8)
     t[ty:ty + th, tx:tx + tw] = np.asarray(title)
     rgb = over(rgb, t)
 

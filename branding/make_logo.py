@@ -7,7 +7,7 @@ Writes build_files/branding/:
       (start-menu button, About this System, notifications, Portal)
   hammerdeck-logo.svg ......... the same, wrapped as SVG (square)
   hammerdeck-logo-white.svg ... plain white silhouette (monochrome / symbolic spots)
-  watermark.png ............... emblem + HAMMERDECK OS, for the fallback boot screen
+  watermark.png ............... the HAMMERDECK lettering (forge.py), bottom of the boot screen
 and system_files/usr/share/hammerdeck/logo.txt, the terminal banner's text emblem.
 
     HD_ORBITRON=/path/Orbitron[wght].ttf HD_ROBOTO=/path/Roboto[wdth,wght].ttf \\
@@ -121,13 +121,11 @@ def main():
     open(os.path.join(OUT, "hammerdeck-logo.svg"), "w").write(svg_wrap(big))
     white = square(silhouette(), 512)
     open(os.path.join(OUT, "hammerdeck-logo-white.svg"), "w").write(svg_wrap(white))
-    # fallback boot screen: emblem + lettering side by side, 116 px tall
-    title, _, _ = bs.neon_title("HAMMERDECK OS", 1410)
-    em = e.resize((round(e.width * 116 / e.height), 116), Image.LANCZOS)
-    tt = title.resize((round(title.width * 70 / title.height), 70), Image.LANCZOS)
-    wm = Image.new("RGBA", (em.width + 16 + tt.width, 116))
-    wm.alpha_composite(em, (0, 0))
-    wm.alpha_composite(tt, (em.width + 16, (116 - tt.height) // 2))
+    # boot screen (bottom, under the firmware logo): the HAMMERDECK lettering from
+    # the wallpaper (forge.py), 116 px tall with its glow
+    import forge
+    wm = Image.fromarray(forge.forge_title("HAMMERDECK", 64))
+    wm = wm.resize((round(wm.width * 116 / wm.height), 116), Image.LANCZOS)
     wm.save(os.path.join(OUT, "watermark.png"), optimize=True)
     open(os.path.join(ROOT, "system_files", "usr", "share", "hammerdeck", "logo.txt"), "w").write(text_logo())
     print("logos written")

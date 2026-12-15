@@ -10,16 +10,18 @@ Writes into system_files/usr/share/hammerdeck/es-de/hammerdeck-es-de/:
   images/overlay-list.png      neon panels for the list layout
   images/overlay-grid.png      neon panels for the cover grid layout
   images/grid-selector.png     neon frame around the picked cover
-  images/header.png            anvil + HAMMERDECK (top left, and HammerDeck's own logo)
-  images/anvil.png             the neon anvil on its own (HammerDeck's system picture)
-  images/logo-*.png            neon lettering for the Steam and PC Games systems
+  images/header.png            the HAMMERDECK lettering from the wallpaper (forge.py; top
+                               left, and HammerDeck's own logo)
+  images/anvil.png             the hammer striking the anvil (HammerDeck's system picture)
+  images/logo-*.png            the same metal lettering for the Steam and PC Games systems
   sounds/*.wav                 short neon clicks and buzzes for moving around
-and system_files/usr/share/hammerdeck/es-de/splash.svg, ES-DE's start-up screen.
+and system_files/usr/share/hammerdeck/es-de/splash.svg, ES-DE's start-up screen (the
+hammer and anvil).
 
 The theme's XML files are written by hand and live next to the images.
-Needs numpy, Pillow and opencv-python, and the Exo 2 font the theme uses (it comes
-with ES-DE's Slate theme, or from Google Fonts). Run from anywhere:
-    HD_EXO2=/path/Exo2-BoldCondensed.otf python3 branding/make_esde_theme.py
+Needs numpy, Pillow and opencv-python, and Chakra Petch Bold for the lettering (see
+forge.py). Run from anywhere:
+    python3 branding/make_esde_theme.py
 """
 import base64
 import io
@@ -31,6 +33,8 @@ import wave
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
+import forge        # the forge emblem and lettering (from the default wallpaper)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -159,16 +163,19 @@ def anvil_group(L):
     return trim(c)
 
 
-def header(L):
-    """Anvil and the HAMMERDECK title side by side, for the top-left corner."""
-    a = resize(anvil_group(L), 300)
-    t = resize(trim(load("title.png")), 112)
-    gap = -20                                  # the anvil's glow can tuck under the title
-    w = a.shape[1] + gap + t.shape[1]
-    c = blank(w, a.shape[0])
-    over(c, a, 0, 0)
-    over(c, t, a.shape[1] + gap, (a.shape[0] - t.shape[0]) // 2 + 6)
-    return trim(c)
+def f32(rgba):
+    return np.asarray(rgba, np.float32) / 255
+
+
+def header(L=None):
+    """The HAMMERDECK lettering (the wallpaper's), for the top-left corner and as the
+    HammerDeck system's logo in the carousel."""
+    return trim(f32(forge.forge_title("HAMMERDECK", 110)))
+
+
+def emblem(h):
+    """The wallpaper's hammer striking the anvil, cut out."""
+    return resize(trim(f32(forge.emblem())), h)
 
 
 def grid_selector():
@@ -186,40 +193,11 @@ def grid_selector():
     return c
 
 
-def neon_text(text, size=220, track=18):
-    """Neon sign lettering in the title's style: red-filled letters with a pale tube
-    along their edges and a red halo. Exo 2 Bold Condensed (set HD_EXO2)."""
-    path = os.environ.get("HD_EXO2", "")
-    if not os.path.exists(path):
-        raise SystemExit("Set HD_EXO2 to Exo2-BoldCondensed.otf (see the docstring).")
-    f = ImageFont.truetype(path, size)
-    d = ImageDraw.Draw(Image.new("L", (1, 1)))
-    w = int(sum(d.textlength(ch, font=f) for ch in text) + track * (len(text) - 1)) + 200
-    h = size + 200
-    img = Image.new("L", (w, h))
-    d = ImageDraw.Draw(img)
-    x = 100
-    for ch in text:
-        d.text((x, 100 + size * 0.85), ch, font=f, fill=255, anchor="ls")
-        x += d.textlength(ch, font=f) + track
-    m = np.asarray(img, np.float32) / 255
-    edge = np.clip(m - cv2.erode(m, np.ones((9, 9), np.uint8)), 0, 1)
-    c = blank(w, h)
-    halo = cv2.GaussianBlur(m, (0, 0), 14) * 0.9
-    paint(c, np.clip(halo, 0, 0.7), RED)
-    paint(c, m * 0.78, RED * 0.85)
-    paint(c, cv2.GaussianBlur(edge, (0, 0), 1.2) * 0.9, CORE * 0.95 + RED * 0.05)
-    return trim(c)
-
-
 def splash(L):
-    """ES-DE's start-up screen: the boot screen's glowing anvil and HAMMERDECK OS on a
+    """ES-DE's start-up screen: the hammer striking the HAMMERDECK anvil on a
     see-through background (ES-DE draws it on black, with its progress bar below), as
     an SVG with the picture inside: ES-DE only reads resources/graphics/splash.svg."""
-    c = blank(3840, 2160)
-    for name in ("glow", "anvil", "neon", "title"):
-        over(c, load(name + ".png"), L[name + "_x"], L[name + "_y"])
-    c = resize(trim(c, 40), 640)
+    c = emblem(640)
     h, w = c.shape[:2]
     buf = io.BytesIO()
     Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).save(buf, "PNG", optimize=True)
@@ -329,9 +307,9 @@ def main():
 
     save(grid_selector(), "images/grid-selector.png")
     save(header(L), "images/header.png")
-    save(resize(anvil_group(L), 520), "images/anvil.png")
-    save(resize(neon_text("STEAM"), 220), "images/logo-steam.png")
-    save(resize(neon_text("PC GAMES"), 220), "images/logo-pcgames.png")
+    save(emblem(520), "images/anvil.png")
+    save(trim(f32(forge.forge_title("STEAM", 110))), "images/logo-steam.png")
+    save(trim(f32(forge.forge_title("PC GAMES", 110))), "images/logo-pcgames.png")
     sounds()
 
 
