@@ -50,11 +50,27 @@ RED = (1.0, 0.16, 0.16)
 SHOW_END = 9           # seconds a "done" / "limit reached" message stays
 
 
+# Emulators (RetroDECK's program names; Linux keeps the first 15 letters) and
+# Steam's game launcher "reaper", so a game started any way hides the box too.
+GAME_PROGRAMS = "|".join([
+    "rpcs3", "pcsx2-qt", "retroarch", "xemu", "azahar", "azahar-qt", "citra-qt",
+    "dolphin-emu", "primehack", "duckstation-qt", "PPSSPPSDL", "PPSSPPQt",
+    "Cemu_relwithdeb", "Cemu", "melonDS", "mame", "gzdoom", "OpenBOR", "pico8",
+    "ruffle", "solarus-run", "solarus-launche", "Vita3K", "xroar", "Ryujinx",
+    "ryujinx", "shadps4", "reaper",
+])
+
+
 def game_running():
-    """ES-DE has started a game (it runs as ES-DE's child process): keep the box out
-    of the way while it's played. Scraping carries on."""
+    """A game is being played: ES-DE has started one (it runs as ES-DE's child
+    process), or an emulator or Steam game is open however it was started. Keep
+    the box out of the way meanwhile; scraping carries on."""
+    uid = str(os.getuid())
     try:
-        pids = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "es-de"],
+        if subprocess.run(["pgrep", "-u", uid, "-x", GAME_PROGRAMS],
+                          stdout=subprocess.DEVNULL).returncode == 0:
+            return True
+        pids = subprocess.run(["pgrep", "-u", uid, "-x", "es-de"],
                               capture_output=True, text=True).stdout.split()
         return any(subprocess.run(["pgrep", "-P", p], stdout=subprocess.DEVNULL).returncode == 0 for p in pids)
     except OSError:
