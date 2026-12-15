@@ -3,7 +3,8 @@
 anvil and HAMMERDECK on dark stone, with faint circuit traces running out from the
 anvil and embers drifting up. Drawn at full size, nothing is scaled up.
 
-Writes build_files/branding/wallpaper.png (desktop, lock screen and login screen):
+Writes build_files/branding/wallpaper-neon.png ("HammerDeck Neon" in the wallpaper
+picker; it was the default before the forge artwork, see make_forge_wallpaper.py):
 the OLED version, pure black (0,0,0) everywhere except the emblem, its glow, thin
 circuit lines and embers, so most pixels of an OLED screen stay switched off. Also
 writes wallpaper-stone.png, the same art on dark stone ("HammerDeck Stone" in the
@@ -27,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_bootscreen as bs  # noqa: E402
 
 W, H = bs.W, bs.H
-OUT = os.path.join(bs.ROOT, "build_files", "branding", "wallpaper.png")
+OUT = os.path.join(bs.ROOT, "build_files", "branding", "wallpaper-neon.png")
 OUT_STONE = os.path.join(bs.ROOT, "build_files", "branding", "wallpaper-stone.png")
 rng = np.random.default_rng(21)
 CX, CY = W / 2, 860          # middle of the anvil
@@ -180,7 +181,7 @@ def main():
         img = render(oled)
         img.save(out, optimize=True)
         print("wrote", os.path.normpath(out), f"{os.path.getsize(out) / 1e6:.1f} MB")
-        if oled:
+        if oled and os.environ.get("HD_NEON_DRIFT"):    # the default is the forge art now
             os.makedirs(DRIFT_DIR, exist_ok=True)
             for i, (dx, dy) in enumerate(DRIFT, 1):
                 p = os.path.join(DRIFT_DIR, f"hammerdeck-{i}.png")

@@ -61,8 +61,19 @@ cat > /usr/share/wallpapers/HammerDeck/metadata.json <<'EOF'
     }
 }
 EOF
-# The default (above) is the true-black OLED version; the same art on dark stone is
-# in the wallpaper picker as "HammerDeck Stone"
+# The default (above) is the forge artwork (branding/make_forge_wallpaper.py). The
+# earlier drawn wallpaper is in the picker as "HammerDeck Neon" (true black, for
+# OLED screens) and on dark stone as "HammerDeck Stone"
+install -Dm644 "$B/wallpaper-neon.png" /usr/share/wallpapers/HammerDeckNeon/contents/images/3840x2160.png
+cat > /usr/share/wallpapers/HammerDeckNeon/metadata.json <<'EOF'
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "HammerDeck" }],
+        "Id": "HammerDeckNeon",
+        "Name": "HammerDeck Neon"
+    }
+}
+EOF
 install -Dm644 "$B/wallpaper-stone.png" /usr/share/wallpapers/HammerDeckStone/contents/images/3840x2160.png
 cat > /usr/share/wallpapers/HammerDeckStone/metadata.json <<'EOF'
 {
@@ -76,7 +87,7 @@ EOF
 # OLED screens: copies of the wallpaper moved a few pixels each way, which
 # /usr/libexec/hammerdeck/oled-care turns into a slowly drifting slideshow
 install -d /usr/share/hammerdeck/wallpaper-drift
-install -m644 "$B"/drift/*.png /usr/share/hammerdeck/wallpaper-drift/
+install -m644 "$B"/drift/* /usr/share/hammerdeck/wallpaper-drift/
 # The earlier artwork stays available in the wallpaper picker as "HammerDeck Classic"
 install -Dm644 "$B/wallpaper-classic.png" /usr/share/wallpapers/HammerDeckClassic/contents/images/3840x2160.png
 cat > /usr/share/wallpapers/HammerDeckClassic/metadata.json <<'EOF'
