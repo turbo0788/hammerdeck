@@ -1,0 +1,128 @@
+#!/usr/bin/python3
+"""HammerDeck: put the screen and keyboard lights back after the laptop wakes.
+
+On laptops whose screen is wired to the NVIDIA GPU (ASUS ROG in "Ultimate" / dGPU
+mode, for example) the screen backlight and the keyboard light can come back from
+sleep at zero, while KDE still thinks they're where you left them. This watches
+logind's sleep signal on the KDE desktop: just before sleep it notes KDE's screen
+and keyboard brightness, and a few seconds after waking it checks the real
+hardware levels and, where they came back lower, sets them again through KDE (so
+KDE's sliders stay right).
+
+Started by /etc/xdg/autostart/hammerdeck-wake-lights.desktop.
+Test: wake-lights --check   (prints what it reads, changes nothing)
+"""
+import glob
+import os
+import sys
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+SB = ("org.kde.ScreenBrightness", "org.kde.ScreenBrightness.Display")
+KB = ("org.kde.Solid.PowerManagement",
+      "/org/kde/Solid/PowerManagement/Actions/KeyboardBrightnessControl",
+      "org.kde.Solid.PowerManagement.Actions.KeyboardBrightnessControl")
+CHECKS_MS = (2500, 6000, 12000)   # after waking: check, then again in case something resets them late
+
+session = Gio.bus_get_sync(Gio.BusType.SESSION)
+saved = {}
+
+
+def call(name, path, iface, method, args=None, reply=None, quiet=False):
+    try:
+        r = session.call_sync(name, path, iface, method, args, reply and GLib.VariantType(reply),
+                              Gio.DBusCallFlags.NONE, 3000)
+        return r.unpack() if r is not None else ()
+    except GLib.Error as e:
+        if not quiet:
+            print("hammerdeck wake-lights:", method, e.message, file=sys.stderr)
+        return None
+
+
+def internal_display():
+    """KDE's object path for the built-in screen, or None."""
+    for path in ("/org/kde/ScreenBrightness/display%d" % i for i in range(8)):
+        r = call(SB[0], path, "org.freedesktop.DBus.Properties", "GetAll",
+                 GLib.Variant("(s)", (SB[1],)), "(a{sv})", quiet=True)
+        if r and r[0].get("IsInternal"):
+            return path, r[0]
+    return None, None
+
+
+def sysfs_fraction(pattern):
+    """Real hardware level 0..1 of the first matching device, or None."""
+    for d in sorted(glob.glob(pattern)):
+        try:
+            cur = int(open(os.path.join(d, "brightness")).read())
+            top = int(open(os.path.join(d, "max_brightness")).read())
+            if top > 0:
+                return cur / top
+        except (OSError, ValueError):
+            pass
+    return None
+
+
+def kbd_now():
+    r = call(*KB, "keyboardBrightness", None, "(i)")
+    return r[0] if r else None
+
+
+def save():
+    path, props = internal_display()
+    if path:
+        saved["screen"] = (path, props["Brightness"], props["MaxBrightness"])
+    k = kbd_now()
+    if k is not None:
+        saved["kbd"] = k
+
+
+def restore():
+    path, b, top = saved.get("screen", (None, 0, 0))
+    if path and b > 0:
+        real = sysfs_fraction("/sys/class/backlight/*")
+        _, props = internal_display()
+        kde = props["Brightness"] if props else b
+        if kde < b or (real is not None and real + 0.05 < b / top):
+            # KDE may believe it's already at b, so a plain set would do nothing:
+            # step off it first.
+            call(SB[0], path, SB[1], "SetBrightness", GLib.Variant("(iu)", (max(b - 1, 1), 1)))
+            call(SB[0], path, SB[1], "SetBrightness", GLib.Variant("(iu)", (b, 1)))
+            print("hammerdeck wake-lights: screen back to %d/%d" % (b, top), file=sys.stderr)
+    k = saved.get("kbd", 0)
+    if k > 0:
+        real = sysfs_fraction("/sys/class/leds/*kbd_backlight*")
+        if (kbd_now() or 0) < k or real == 0:
+            call(*KB, "setKeyboardBrightnessSilent", GLib.Variant("(i)", (0,)))
+            call(*KB, "setKeyboardBrightnessSilent", GLib.Variant("(i)", (k,)))
+            print("hammerdeck wake-lights: keyboard light back to %d" % k, file=sys.stderr)
+    return False
+
+
+def on_signal(_conn, _sender, _path, _iface, _signal, params):
+    going_to_sleep = params.unpack()[0]
+    if going_to_sleep:
+        save()
+    else:
+        for ms in CHECKS_MS:
+            GLib.timeout_add(ms, restore)
+
+
+def main():
+    if "--check" in sys.argv:
+        path, props = internal_display()
+        print("screen (KDE):", path, props and (props["Brightness"], props["MaxBrightness"]))
+        print("screen (hardware):", sysfs_fraction("/sys/class/backlight/*"))
+        print("keyboard (KDE):", kbd_now(), " (hardware):", sysfs_fraction("/sys/class/leds/*kbd_backlight*"))
+        return
+    system = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+    system.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager",
+                            "PrepareForSleep", "/org/freedesktop/login1", None,
+                            Gio.DBusSignalFlags.NONE, on_signal)
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    main()

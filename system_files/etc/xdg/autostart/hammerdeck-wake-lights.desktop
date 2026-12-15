@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HammerDeck wake lights
+Comment=Puts the screen and keyboard brightness back after waking from sleep
+Exec=/usr/libexec/hammerdeck/wake-lights
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2
