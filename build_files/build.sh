@@ -77,6 +77,21 @@ printf '%s\n' 'kargs = ["amdgpu.seamless=1"]' > /usr/lib/bootc/kargs.d/10-hammer
 # itself stays installed.
 rm -f /etc/xdg/autostart/nvidia-settings-load.desktop
 
+# NVIDIA image: sleep. Bazzite turns on the driver's S0ix power management, which
+# powers the GPU right down during s2idle sleep. On laptops whose screen is wired
+# straight to the NVIDIA GPU (ROG Strix G713RC in Ultimate / dGPU mode) it
+# sometimes never came back: no wake, then "GPU lost from the bus" at the next
+# start. Off, the driver uses its ordinary suspend path instead (video memory is
+# still saved; a little more battery is used while asleep). The file name sorts
+# after Bazzite's nvidia*.conf, so this value is the one the driver gets.
+# To undo on a machine: echo "options nvidia NVreg_EnableS0ixPowerManagement=1" |
+#   sudo tee /etc/modprobe.d/zz-hammerdeck-nvidia-sleep.conf
+if [ -e /usr/lib/modprobe.d/nvidia-power.conf ] || [ -e /usr/lib/modprobe.d/nvidia.conf ]; then
+    printf '%s\n' '# HammerDeck: see build_files/build.sh' \
+        'options nvidia NVreg_EnableS0ixPowerManagement=0' \
+        > /usr/lib/modprobe.d/zz-hammerdeck-nvidia-sleep.conf
+fi
+
 ### 3b. Double-clicking a Windows .exe/.msi opens the HammerDeck Windows Game Installer
 # (/etc/xdg/mimeapps.list already exists in Bazzite with one entry; add ours to it)
 MA=/etc/xdg/mimeapps.list
