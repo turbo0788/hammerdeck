@@ -13,6 +13,9 @@ and ES-DE's menus already work with both.) This fixes that:
   Xbox (xemu)    controller is connected, and back to exactly the controller
   3DS (Azahar)   setup that was there before as soon as one is
 
+RPCS3's Player 1 is also pointed at the controller that's connected (RetroDECK
+ships it set to "Steam Deck Controller 1", which left other pads unconnected).
+
 Switching only happens while that emulator isn't running (they read their
 settings when they start, and write them back when they close).
 
@@ -149,6 +152,60 @@ RPCS3_KEYS = {
 }
 
 
+RPCS3_LOG = f"{HOME}/.var/app/net.retrodeck.retrodeck/cache/rpcs3/RPCS3.log"
+# Kernel controller name -> the name RPCS3's SDL handler gives it (it adds " 1", " 2"...).
+SDL_NAMES = [
+    (r"xbox series", "Xbox Series X Controller"),
+    (r"x-?box one|xbox wireless", "Xbox One Controller"),
+    (r"x-?box 360", "Xbox 360 Controller"),
+    (r"dualsense", "PS5 Controller"),
+    (r"steam deck", "Steam Deck Controller"),
+]
+
+
+def pad_names():
+    """Kernel names of the connected controllers (joystick devices), in order."""
+    try:
+        with open("/proc/bus/input/devices") as f:
+            blocks = f.read().split("\n\n")
+    except OSError:
+        return []
+    return [m.group(1) for b in blocks if re.search(r"^H: Handlers=.*\bjs\d+", b, re.M)
+            for m in [re.search(r'^N: Name="(.*)"', b, re.M)] if m]
+
+
+def rpcs3_pad_name():
+    """What RPCS3 calls the first connected controller, or None if unknown."""
+    if os.environ.get("HD_FAKE_PAD_NAME"):                # for testing
+        return os.environ["HD_FAKE_PAD_NAME"]
+    names = pad_names()
+    if names:
+        for pattern, sdl in SDL_NAMES:
+            if re.search(pattern, names[0], re.I):
+                return sdl
+    try:    # RPCS3's own last log lists the pads it found
+        with open(RPCS3_LOG, errors="replace") as f:
+            found = re.findall(r"SDL: Found game pad 1: .*?name='([^']+)'", f.read())
+        return found[-1] if found else None
+    except OSError:
+        return None
+
+
+def rpcs3_match_pad(text):
+    """Point Player 1 (SDL) at the controller that's connected. RetroDECK ships it
+    set to "Steam Deck Controller 1", so any other pad was left unconnected."""
+    span = player1(text)
+    if not span:
+        return text, False
+    block = text[span[0]:span[1]]
+    m = re.search(r"^  Device: (.*?) (\d+)$", block, re.M)
+    want = rpcs3_pad_name()
+    if not want or not re.search(r"^  Handler: SDL$", block, re.M) or not m or m.group(1) == want:
+        return text, False
+    new = block[:m.start()] + f"  Device: {want} {m.group(2)}" + block[m.end():]
+    return text[:span[0]] + new + text[span[1]:], True
+
+
 def player1(text):
     """(start, end) of RPCS3's "Player 1 Input:" block."""
     m = re.search(r"^Player 1 Input:\n(?:(?:  .*)?\n)*", text, re.M)
@@ -175,8 +232,15 @@ def rpcs3(keyboard):
     if not keyboard and is_kb:
         old = saved("rpcs3")
         if old:
-            write(RPCS3, text[:span[0]] + old + text[span[1]:])
+            text = text[:span[0]] + old + text[span[1]:]
+            text, _ = rpcs3_match_pad(text)
+            write(RPCS3, text)
             return "switched back to the controller"
+    if not keyboard and not is_kb:
+        text, changed = rpcs3_match_pad(text)
+        if changed:
+            write(RPCS3, text)
+            return "controller (player 1 set to the connected pad)"
     return "keyboard" if is_kb else "controller"
 
 
