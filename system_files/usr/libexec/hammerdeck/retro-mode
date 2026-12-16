@@ -20,7 +20,13 @@ if pgrep -u "$(id -u)" -x plasmashell >/dev/null; then
     /usr/libexec/hammerdeck/es-sync || true
     /usr/libexec/hammerdeck/retro-input apply >/dev/null 2>&1 || true   # keyboard or controller
     /usr/libexec/hammerdeck/es-splash --guard 20 &
-    exec flatpak run net.retrodeck.retrodeck
+    # The clock in 12-hour time over ES-DE (whose own can only be 24-hour)
+    /usr/libexec/hammerdeck/retro-clock prepare || true
+    /usr/libexec/hammerdeck/retro-clock &
+    flatpak run net.retrodeck.retrodeck
+    status=$?
+    /usr/libexec/hammerdeck/retro-clock restore || true
+    exit $status
 fi
 
 exec steamosctl switch-to-desktop-mode hammerdeck-retro.desktop

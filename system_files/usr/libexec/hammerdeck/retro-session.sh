@@ -28,9 +28,23 @@ fi
 # Gamescope over ES-DE
 /usr/libexec/hammerdeck/scraper-overlay &
 
+# The clock in 12-hour time (ES-DE's own can only be 24-hour): ES-DE's is turned
+# off for this session and put back on when ES-DE quits
+/usr/libexec/hammerdeck/retro-clock prepare || true
+/usr/libexec/hammerdeck/retro-clock &
+
 # Keyboard controls for the PS2, PS3, Xbox and 3DS emulators while no controller
 # is connected; the controller setup again as soon as one is (retro-input).
 /usr/libexec/hammerdeck/retro-input apply >/dev/null 2>&1 || true
 /usr/libexec/hammerdeck/retro-input watch >/dev/null 2>&1 &
 
-exec flatpak run net.retrodeck.retrodeck
+# (not exec'd, so the clock setting can be put back; a stop signal from the
+# session is passed on to RetroDECK)
+flatpak run net.retrodeck.retrodeck &
+rd=$!
+trap 'kill -TERM $rd 2>/dev/null' TERM INT HUP
+wait $rd
+status=$?
+wait $rd 2>/dev/null
+/usr/libexec/hammerdeck/retro-clock restore || true
+exit $status

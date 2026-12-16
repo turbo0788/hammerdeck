@@ -1,0 +1,268 @@
+#!/usr/bin/python3
+"""Retro Mode's clock, in 12-hour time (1:45 PM).
+
+ES-DE can only draw a 24-hour clock: its time formatter knows %Y %m %d %H %M %S
+and nothing else, so no theme can give it AM/PM. In Retro Mode this
+draws the clock instead, where ES-DE draws its own (top-left corner, ES-DE's
+Akrobat font, the same size), click-through, like the scraper box:
+- Retro Mode session (Gamescope): a Gamescope external overlay.
+- ES-DE full screen on the KDE desktop: a layer-shell window, shown only while
+  ES-DE is the window in front.
+Hidden while a game is being played; quits when ES-DE does.
+
+  retro-clock            the overlay (retro-session.sh and retro-mode start it)
+  retro-clock prepare    before ES-DE starts: if ES-DE's "Display clock" is on,
+                         turn it off for this session (so there's one clock)
+  retro-clock restore    after ES-DE quits: turn it back on, so ES-DE opened some
+                         other way (RetroDECK's own launcher) still has a clock
+
+If "Display clock" is turned on in ES-DE's menu during Retro Mode, ES-DE draws its
+own clock again and this one steps aside.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+ES_SETTINGS = os.path.join(HOME, ".var/app/net.retrodeck.retrodeck/config/ES-DE/settings/es_settings.xml")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local/state")), "hammerdeck")
+MARKER = os.path.join(STATE, "retro-clock-turned-off-esde-clock")
+FONT = "/var/lib/flatpak/app/net.retrodeck.retrodeck/current/active/files/retrodeck/components/es-de/share/es-de/resources/fonts/Akrobat-Regular.ttf"
+LINE = '<bool name="DisplayClock" value="{}" />'
+PATTERN = r'<bool name="DisplayClock" value="([^"]*)"\s*/>'
+
+
+def read_settings():
+    try:
+        with open(ES_SETTINGS) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def esde_clock_on(text):
+    m = re.search(PATTERN, text or "")
+    return m is None or m.group(1) == "true"   # ES-DE's default is on
+
+
+def write_clock(text, on):
+    line = LINE.format("true" if on else "false")
+    new, n = re.subn(PATTERN, lambda _: line, text)
+    if not n:
+        new = text.rstrip("\n") + "\n" + line + "\n"
+    if new != text:
+        with open(ES_SETTINGS, "w") as f:
+            f.write(new)
+
+
+def prepare():
+    text = read_settings()
+    if text is None:
+        return 0
+    if esde_clock_on(text):
+        write_clock(text, False)
+        os.makedirs(STATE, exist_ok=True)
+        open(MARKER, "w").close()
+    return 0
+
+
+def restore():
+    if not os.path.exists(MARKER):
+        return 0
+    text = read_settings()
+    if text is not None:
+        write_clock(text, True)
+    os.remove(MARKER)
+    return 0
+
+
+# Emulators and Steam's game launcher: the same list as scraper-overlay
+GAME_PROGRAMS = "|".join([
+    "rpcs3", "pcsx2-qt", "retroarch", "xemu", "azahar", "azahar-qt", "citra-qt",
+    "dolphin-emu", "primehack", "duckstation-qt", "PPSSPPSDL", "PPSSPPQt",
+    "Cemu_relwithdeb", "Cemu", "melonDS", "mame", "gzdoom", "OpenBOR", "pico8",
+    "ruffle", "solarus-run", "solarus-launche", "Vita3K", "xroar", "Ryujinx",
+    "ryujinx", "shadps4", "reaper",
+])
+
+
+def esde_pids():
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "es-de"],
+                          capture_output=True, text=True).stdout.split()
+
+
+def game_running(pids):
+    try:
+        if subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", GAME_PROGRAMS],
+                          stdout=subprocess.DEVNULL).returncode == 0:
+            return True
+        return any(subprocess.run(["pgrep", "-P", p], stdout=subprocess.DEVNULL).returncode == 0 for p in pids)
+    except OSError:
+        return False
+
+
+def esde_in_front():
+    """ES-DE's window is the one in front (read through Xwayland: ES-DE is an X11
+    window). By its title, since RetroDECK's sandbox gives it a different process
+    number inside; a Wayland window in front reads as no window."""
+    try:
+        out = subprocess.run(["xdotool", "getactivewindow", "getwindowname"],
+                             capture_output=True, text=True, timeout=2)
+        return out.returncode == 0 and out.stdout.strip() == "ES-DE"
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def overlay():
+    gamescope = bool(os.environ.get("GAMESCOPE_WAYLAND_DISPLAY")) or \
+        "gamescope" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+    if gamescope:
+        os.environ["GDK_BACKEND"] = "x11"
+    import cairo
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("PangoCairo", "1.0")
+    from gi.repository import GLib, Gdk, Gtk, Pango, PangoCairo
+    layer = None
+    if not gamescope:
+        try:
+            gi.require_version("GtkLayerShell", "0.1")
+            from gi.repository import GtkLayerShell as layer
+            if not layer.is_supported():
+                return 0
+        except (ValueError, ImportError):
+            return 0
+
+    family = "Sans"
+    try:  # ES-DE's own clock font, from inside RetroDECK
+        import ctypes
+        fc = ctypes.CDLL("libfontconfig.so.1")
+        if os.path.exists(FONT) and fc.FcConfigAppFontAddFile(None, FONT.encode()):
+            family = "Akrobat"
+    except OSError:
+        pass
+
+    class Clock(Gtk.Window):
+        def __init__(self):
+            super().__init__(type=Gtk.WindowType.POPUP if gamescope else Gtk.WindowType.TOPLEVEL)
+            self.set_app_paintable(True)
+            visual = self.get_screen().get_rgba_visual()
+            if visual:
+                self.set_visual(visual)
+            self.set_decorated(False)
+            self.set_accept_focus(False)
+            self.set_keep_above(True)
+            self.set_skip_taskbar_hint(True)
+            self.set_skip_pager_hint(True)
+            self.set_title("HammerDeck clock")
+            geo = Gdk.Display.get_default().get_monitor(0).get_geometry()
+            self.sw, self.sh = geo.width, geo.height
+            self.area = Gtk.DrawingArea()
+            self.area.connect("draw", self.on_draw)
+            self.add(self.area)
+            if gamescope:
+                # Full screen and transparent: Gamescope composites external overlays
+                # over the whole screen
+                self.area.set_size_request(self.sw, self.sh)
+                self.move(0, 0)
+            else:
+                # Desktop: a small layer-shell window in the top-left corner, over
+                # ES-DE's full screen
+                self.area.set_size_request(int(0.25 * self.sw), int(0.09 * self.sh))
+                layer.init_for_window(self)
+                layer.set_layer(self, layer.Layer.OVERLAY)
+                layer.set_namespace(self, "hammerdeck-clock")
+                layer.set_anchor(self, layer.Edge.TOP, True)
+                layer.set_anchor(self, layer.Edge.LEFT, True)
+                layer.set_keyboard_mode(self, layer.KeyboardMode.NONE)
+                layer.set_exclusive_zone(self, -1)
+            self.connect("realize", self.on_realize)
+            self.text = ""
+            self.checked = 0
+            self.want = False
+            self.seen = False
+            self.started = time.time()
+            GLib.timeout_add(1000, self.poll)
+            self.poll()
+
+        def click_through(self):
+            win = self.get_window()
+            if win:
+                win.input_shape_combine_region(cairo.Region(), 0, 0)
+
+        def on_realize(self, *_):
+            self.click_through()
+            if not gamescope:
+                return
+            try:
+                from Xlib import display, Xatom
+                d = display.Display()
+                w = d.create_resource_object("window", self.get_window().get_xid())
+                w.change_property(d.intern_atom("GAMESCOPE_EXTERNAL_OVERLAY"), Xatom.CARDINAL, 32, [1])
+                d.sync()
+            except Exception as e:
+                print("hammerdeck clock: gamescope overlay atom:", e, file=sys.stderr)
+
+        def poll(self):
+            text = time.strftime("%-I:%M %p")
+            if time.time() - self.checked >= 2:
+                self.checked = time.time()
+                pids = esde_pids()
+                if pids:
+                    self.seen = True
+                elif self.seen or time.time() - self.started > 90:
+                    Gtk.main_quit()        # ES-DE has quit (or never started)
+                    return False
+                self.want = bool(pids) and not game_running(pids) and not esde_clock_on(read_settings())
+                if self.want and not gamescope:
+                    self.want = esde_in_front()
+            if self.want and not self.get_visible():
+                self.show_all()
+                self.click_through()
+            elif not self.want and self.get_visible():
+                self.hide()
+            if text != self.text:
+                self.text = text
+                self.area.queue_draw()
+            return True
+
+        def on_draw(self, _w, cr):
+            cr.set_operator(cairo.OPERATOR_SOURCE)
+            cr.set_source_rgba(0, 0, 0, 0)
+            cr.paint()
+            cr.set_operator(cairo.OPERATOR_OVER)
+            # ES-DE's default clock: font size 3.5% of the shorter side, at
+            # 1.8% / 1.6% of the screen, white
+            size = 0.035 * min(self.sw, self.sh)
+            layout = PangoCairo.create_layout(cr)
+            desc = Pango.FontDescription.from_string(family)
+            desc.set_absolute_size(size * Pango.SCALE)
+            layout.set_font_description(desc)
+            layout.set_text(self.text, -1)
+            x, y = 0.018 * self.sw, 0.016 * self.sh
+            cr.move_to(x + 1.5, y + 1.5)                 # soft shadow for light backgrounds
+            cr.set_source_rgba(0, 0, 0, 0.45)
+            PangoCairo.show_layout(cr, layout)
+            cr.move_to(x, y)
+            cr.set_source_rgba(1, 1, 1, 1)
+            PangoCairo.show_layout(cr, layout)
+            return False
+
+    import fcntl
+    lock = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "hammerdeck-retro-clock.lock")
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
+    Clock()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    sys.exit({"prepare": prepare, "restore": restore}.get(cmd, overlay)())

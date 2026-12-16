@@ -45,7 +45,10 @@
                 <fontPath>${semiBoldFont}</fontPath>
                 <fontSize>0.032</fontSize>
                 <color>${textLight}</color>
-                <format>%-I:%M %p</format>
+                <!-- ES-DE can only format 24-hour time; Retro Mode hides this clock and
+                     retro-clock draws a 12-hour one instead (only seen if "Display
+                     clock" is turned on in ES-DE's menu) -->
+                <format>%H:%M</format>
             </clock>
             <systemstatus name="systemStatus">
                 <pos>0.975 0.045</pos>
