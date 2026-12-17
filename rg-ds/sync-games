@@ -21,8 +21,9 @@ removed = []
 for system, files in plan["systems"].items():
     want = set(files)
     dst = os.path.join(share, "roms", system)
-    os.makedirs(dst, exist_ok=True)
-    have = {f for f in os.listdir(dst) if os.path.isfile(os.path.join(dst, f))
+    if not dry:
+        os.makedirs(dst, exist_ok=True)
+    have = {f for f in (os.listdir(dst) if os.path.isdir(dst) else []) if os.path.isfile(os.path.join(dst, f))
             and os.path.splitext(f)[1].lower() not in SKIP_EXT}
     add = sorted(want - have)
     drop = sorted(f for f in have - want if os.path.exists(os.path.join(src, system, f)))
