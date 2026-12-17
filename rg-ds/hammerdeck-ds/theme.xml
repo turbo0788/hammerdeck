@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    HammerDeck DS: Batocera's menu theme for the Anbernic RG DS
+    The forge from the HammerDeck intro, red neon, and the systems' names in the
+    HammerDeck metal lettering. Made for the RG DS's 640x480 top screen (4:3).
+
+    Artwork: branding/make_rgds_theme.py in the HammerDeck repo. This XML is
+    written by hand. A system without a HammerDeck logo uses Batocera's own
+    (es-theme-carbon, read at run time, not copied here).
+    Font: Chakra Petch, Open Font License (fonts/OFL.txt).
+-->
+<theme defaultView="detailed">
+    <formatVersion>7</formatVersion>
+    <variables>
+        <red>FF2A2A</red>
+        <redDim>B01818</redDim>
+        <textLight>F2EDED</textLight>
+        <textDim>A89A9A</textDim>
+        <fontRegular>./fonts/ChakraPetch-Regular.ttf</fontRegular>
+        <fontSemiBold>./fonts/ChakraPetch-SemiBold.ttf</fontSemiBold>
+        <fontBold>./fonts/ChakraPetch-Bold.ttf</fontBold>
+        <carbon>/usr/share/emulationstation/themes/es-theme-carbon</carbon>
+    </variables>
+
+    <!-- ============================================================ menus -->
+    <view name="menu">
+        <menuBackground name="menubg">
+            <color>0B0909F2</color>
+            <path>./art/menu-frame.png</path>
+            <cornerSize>28 28</cornerSize>
+            <scrollbarColor>FF2A2A80</scrollbarColor>
+            <scrollbarSize>0.004</scrollbarSize>
+            <scrollbarAlignment>innerright</scrollbarAlignment>
+        </menuBackground>
+        <menuText name="menutitle">
+            <fontPath>${fontBold}</fontPath>
+            <fontSize>0.05</fontSize>
+            <color>${red}</color>
+        </menuText>
+        <menuText name="menufooter">
+            <fontPath>${fontRegular}</fontPath>
+            <fontSize>0.03</fontSize>
+            <color>${textDim}</color>
+        </menuText>
+        <menuText name="menutext">
+            <fontPath>${fontSemiBold}</fontPath>
+            <fontSize>0.042</fontSize>
+            <color>${textLight}</color>
+            <separatorColor>FF2A2A20</separatorColor>
+            <selectorColor>${redDim}</selectorColor>
+            <selectorColorEnd>3A0808</selectorColorEnd>
+            <selectorGradientType>horizontal</selectorGradientType>
+            <selectedColor>FFFFFF</selectedColor>
+        </menuText>
+        <menuTextSmall name="menutextsmall">
+            <fontPath>${fontRegular}</fontPath>
+            <fontSize>0.03</fontSize>
+            <color>${textDim}</color>
+        </menuTextSmall>
+        <menuGroup name="menugroup">
+            <fontPath>${fontBold}</fontPath>
+            <fontSize>0.032</fontSize>
+            <color>${red}</color>
+            <backgroundColor>00000000</backgroundColor>
+            <lineSpacing>2</lineSpacing>
+        </menuGroup>
+        <menuGrid name="menugrid">
+            <separatorColor>FF2A2A18</separatorColor>
+        </menuGrid>
+    </view>
+
+    <!-- ============================================== everywhere: help bar -->
+    <view name="system, basic, detailed, grid">
+        <helpsystem name="help">
+            <pos>0.02 0.985</pos>
+            <origin>0 1</origin>
+            <textColor>${textDim}</textColor>
+            <iconColor>${red}</iconColor>
+            <fontPath>${fontSemiBold}</fontPath>
+            <fontSize>0.034</fontSize>
+        </helpsystem>
+    </view>
+
+    <!-- ================================================ the system carousel -->
+    <view name="system">
+        <image name="background" extra="true">
+            <path>./art/bg-system.jpg</path>
+            <pos>0 0</pos>
+            <size>1 1</size>
+            <zIndex>0</zIndex>
+        </image>
+        <image name="band" extra="true">
+            <path>./art/band.png</path>
+            <pos>0 0</pos>
+            <size>1 1</size>
+            <zIndex>5</zIndex>
+        </image>
+        <image name="hammerdeck" extra="true">
+            <path>./logos/hammerdeck.png</path>
+            <pos>0.5 0.09</pos>
+            <origin>0.5 0.5</origin>
+            <maxSize>0.56 0.08</maxSize>
+            <zIndex>30</zIndex>
+        </image>
+        <text name="edition" extra="true">
+            <text>DS EDITION</text>
+            <pos>0 0.15</pos>
+            <size>1 0.05</size>
+            <alignment>center</alignment>
+            <fontPath>${fontBold}</fontPath>
+            <fontSize>0.036</fontSize>
+            <color>${red}</color>
+            <zIndex>30</zIndex>
+        </text>
+        <carousel name="systemcarousel">
+            <type>horizontal</type>
+            <pos>0 0.33</pos>
+            <size>1 0.34</size>
+            <color>00000000</color>
+            <logoSize>0.62 0.16</logoSize>
+            <logoScale>1.15</logoScale>
+            <maxLogoCount>1</maxLogoCount>
+            <systemInfoDelay>0</systemInfoDelay>
+            <zIndex>20</zIndex>
+        </carousel>
+        <image name="logo">
+            <path>./logos/${system.theme}.png</path>
+            <path>${carbon}/art/logos/${system.theme}.svg</path>
+            <path>${carbon}/art/logos/${system.theme}.png</path>
+            <linearSmooth>true</linearSmooth>
+        </image>
+        <text name="logoText">
+            <fontPath>${fontBold}</fontPath>
+            <fontSize>0.08</fontSize>
+            <color>${textLight}</color>
+            <forceUppercase>true</forceUppercase>
+        </text>
+        <text name="systemInfo">
+            <pos>0 0.7</pos>
+            <size>1 0.07</size>
+            <alignment>center</alignment>
+            <backgroundColor>00000000</backgroundColor>
+            <fontPath>${fontSemiBold}</fontPath>
+            <fontSize>0.045</fontSize>
+            <color>${textLight}</color>
+            <zIndex>30</zIndex>
+        </text>
+    </view>
+
+    <!-- ===================================================== the game lists -->
+    <view name="basic, detailed, grid">
+        <image name="background" extra="true">
+            <path>./art/bg-list.jpg</path>
+            <pos>0 0</pos>
+            <size>1 1</size>
+            <zIndex>0</zIndex>
+        </image>
+        <image name="logo">
+            <path>./logos/${system.theme}.png</path>
+            <path>${carbon}/art/logos/${system.theme}.svg</path>
+            <path>${carbon}/art/logos/${system.theme}.png</path>
+            <pos>0.03 0.08</pos>
+            <origin>0 0.5</origin>
+            <maxSize>0.6 0.075</maxSize>
+            <zIndex>30</zIndex>
+        </image>
+        <text name="logoText">
+            <pos>0.03 0.08</pos>
+            <origin>0 0.5</origin>
+            <size>0.6 0.075</size>
+            <fontPath>${fontBold}</fontPath>
+            <fontSize>0.055</fontSize>
+            <color>${textLight}</color>
+            <forceUppercase>true</forceUppercase>
+            <zIndex>30</zIndex>
+        </text>
+        <text name="gamecount" extra="true">
+            <text>{system:total} GAMES</text>
+            <pos>0.97 0.08</pos>
+            <origin>1 0.5</origin>
+            <size>0.34 0.06</size>
+            <alignment>right</alignment>
+            <fontPath>${fontSemiBold}</fontPath>
+            <fontSize>0.036</fontSize>
+            <color>${red}</color>
+            <zIndex>30</zIndex>
+        </text>
+    </view>
+
+    <view name="basic">
+        <image name="panels" extra="true">
+            <path>./art/panel-basic.png</path>
+            <pos>0 0</pos>
+            <size>1 1</size>
+            <zIndex>5</zIndex>
+        </image>
+        <textlist name="gamelist">
+            <pos>0.05 0.18</pos>
+            <size>0.9 0.69</size>
+            <fontPath>${fontSemiBold}</fontPath>
+            <fontSize>0.048</fontSize>
+            <lineSpacing>1.45</lineSpacing>
+            <primaryColor>${textLight}</primaryColor>
+            <secondaryColor>${textDim}</secondaryColor>
+            <selectedColor>FFFFFF</selectedColor>
+            <selectorColor>${redDim}</selectorColor>
+            <selectorColorEnd>3A0808</selectorColorEnd>
+            <selectorGradientType>horizontal</selectorGradientType>
+            <horizontalMargin>0.015</horizontalMargin>
+            <alignment>left</alignment>
+            <zIndex>20</zIndex>
+        </textlist>
+    </view>
+
+    <view name="detailed">
+        <image name="panels" extra="true">
+            <path>./art/panel-list.png</path>
+            <pos>0 0</pos>
+            <size>1 1</size>
+            <zIndex>5</zIndex>
+        </image>
+        <textlist name="gamelist">
+            <pos>0.045 0.18</pos>
+            <size>0.5 0.69</size>
+            <fontPath>${fontSemiBold}</fontPath>
+            <fontSize>0.044</fontSize>
+            <lineSpacing>1.45</lineSpacing>
+            <primaryColor>${textLight}</primaryColor>
+            <secondaryColor>${textDim}</secondaryColor>
+            <selectedColor>FFFFFF</selectedColor>
+            <selectorColor>${redDim}</selectorColor>
+            <selectorColorEnd>3A0808</selectorColorEnd>
+            <selectorGradientType>horizontal</selectorGradientType>
+            <horizontalMargin>0.012</horizontalMargin>
+            <alignment>left</alignment>
+            <zIndex>20</zIndex>
+        </textlist>
+        <!-- the game's picture (box art once games are scraped) -->
+        <image name="md_image">
+            <pos>0.773 0.4</pos>
+            <origin>0.5 0.5</origin>
+            <maxSize>0.36 0.4</maxSize>
+            <zIndex>20</zIndex>
+        </image>
+        <video name="md_video">
+            <pos>0.773 0.4</pos>
+            <origin>0.5 0.5</origin>
+            <maxSize>0.36 0.4</maxSize>
+            <delay>1.2</delay>
+            <showSnapshotNoVideo>true</showSnapshotNoVideo>
+            <showSnapshotDelay>true</showSnapshotDelay>
+            <zIndex>21</zIndex>
+        </video>
+        <text name="md_description">
+            <pos>0.59 0.63</pos>
+            <size>0.37 0.23</size>
+            <fontPath>${fontRegular}</fontPath>
+            <fontSize>0.03</fontSize>
+            <color>${textDim}</color>
+            <alignment>left</alignment>
+            <zIndex>20</zIndex>
+        </text>
+        <!-- the rest of the metadata stays out: no room on a 4-inch screen -->
+        <text name="md_lbl_rating, md_lbl_releasedate, md_lbl_developer, md_lbl_publisher, md_lbl_genre, md_lbl_players, md_lbl_lastplayed, md_lbl_playcount, md_developer, md_publisher, md_genre, md_players, md_playcount, md_name">
+            <visible>false</visible>
+        </text>
+        <rating name="md_rating">
+            <visible>false</visible>
+        </rating>
+        <datetime name="md_releasedate, md_lastplayed">
+            <visible>false</visible>
+        </datetime>
+        <image name="md_marquee">
+            <visible>false</visible>
+        </image>
+    </view>
+</theme>

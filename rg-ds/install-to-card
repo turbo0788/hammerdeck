@@ -1,0 +1,69 @@
+#!/bin/bash
+# Puts HammerDeck DS on a Batocera card for the Anbernic RG DS: the HammerDeck menu
+# theme, the HammerDeck start-up video, and DS-first settings (starts on the DS,
+# DraStic for DS games). Only adds and changes those things: games, saves, BIOS and
+# everything else on the card stay as they are. Run it again after changing the
+# theme to update the card.
+#
+#   pkexec rg-ds/install-to-card [/path/to/SHARE]
+#
+# The card's SHARE partition is root-owned (ext4), hence pkexec. With no path it
+# looks for a mounted partition labelled SHARE. The menu settings and batocera.conf
+# are backed up once (*.before-hammerdeck-ds) before the first change.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SHARE="${1:-}"
+if [[ -z "$SHARE" ]]; then
+    SHARE="$(findmnt -rn -S LABEL=SHARE -o TARGET | head -1 || true)"
+fi
+if [[ -z "$SHARE" || ! -d "$SHARE/system" || ! -d "$SHARE/roms" ]]; then
+    echo "No Batocera SHARE partition found (give its mount point)." >&2
+    exit 1
+fi
+echo "Card: $SHARE"
+
+# Theme and start-up video. Batocera plays a video from /userdata/splash, or shows a
+# picture there on boards without video playback.
+mkdir -p "$SHARE/themes" "$SHARE/splash"
+rm -rf "$SHARE/themes/hammerdeck-ds"
+cp -r "$HERE/hammerdeck-ds" "$SHARE/themes/hammerdeck-ds"
+cp "$HERE/splash/hammerdeck.mp4" "$HERE/splash/hammerdeck.png" "$SHARE/splash/"
+echo "Theme and start-up video copied"
+
+backup() { [[ -f "$1" && ! -f "$1.before-hammerdeck-ds" ]] && cp -p "$1" "$1.before-hammerdeck-ds" || true; }
+
+# EmulationStation: the HammerDeck theme, starting on the DS
+ES="$SHARE/system/configs/emulationstation/es_settings.cfg"
+mkdir -p "$(dirname "$ES")"
+backup "$ES"
+python3 - "$ES" <<'EOF'
+import os, re, sys
+path = sys.argv[1]
+text = open(path).read() if os.path.exists(path) else '<?xml version="1.0"?>\n<config>\n</config>\n'
+for name, value in (("ThemeSet", "hammerdeck-ds"), ("StartupSystem", "nds"),
+                    ("GamelistViewStyle", "automatic")):
+    line = f'<string name="{name}" value="{value}" />'
+    text, n = re.subn(rf'<string name="{name}" value="[^"]*"\s*/>', line, text)
+    if not n:
+        text = text.replace("</config>", f"\t{line}\n</config>")
+open(path, "w").write(text)
+EOF
+echo "Menu: HammerDeck DS theme, starts on Nintendo DS"
+
+# DS games with DraStic (full speed with both screens on the RG DS)
+CONF="$SHARE/system/batocera.conf"
+backup "$CONF"
+python3 - "$CONF" <<'EOF'
+import re, sys
+path = sys.argv[1]
+text = open(path).read()
+for key, value in (("nds.emulator", "drastic"), ("nds.core", "drastic")):
+    text, n = re.subn(rf"^#?\s*{re.escape(key)}=.*$", f"{key}={value}", text, flags=re.M)
+    if not n:
+        text = text.rstrip("\n") + f"\n{key}={value}\n"
+open(path, "w").write(text)
+EOF
+echo "DS emulator: DraStic"
+sync
+echo "Done. Eject the card, put it in the RG DS and turn it on."
