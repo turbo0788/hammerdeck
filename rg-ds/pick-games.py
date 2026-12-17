@@ -8,7 +8,7 @@ copies, Download Station and GBA videos, event distribution carts, protos, betas
 pirate and bad dumps, and multi-game packs (2-in-1, superpacks...) except
 Nintendo's own.
 
-    rg-ds/pick-games.py plan.json [systems...]     (default: snes nds n64 gba)
+    rg-ds/pick-games.py plan.json [systems...]     (default: nds gba gbc gb snes nes n64)
 
 Writes plan.json for sync-games and prints what it picked.
 """
@@ -46,10 +46,12 @@ def score(f):
     return (s, r, ntags, zipped, len(f), f)
 plan, report = {}, {}
 OUT = sys.argv[1] if len(sys.argv) > 1 else "plan.json"
-for s in (sys.argv[2:] or ["snes", "nds", "n64", "gba"]):
+for s in (sys.argv[2:] or ["nds", "gba", "gbc", "gb", "snes", "nes", "n64"]):
     d = os.path.join(PC, s); groups = collections.defaultdict(list)
+    if not os.path.isdir(d):
+        continue
     for f in os.listdir(d):
-        if os.path.isfile(os.path.join(d, f)) and os.path.splitext(f)[1].lower() not in SKIP_EXT:
+        if not f.startswith(".") and os.path.isfile(os.path.join(d, f)) and os.path.splitext(f)[1].lower() not in SKIP_EXT:
             groups[title(f)].append(f)
     keep, gone = [], collections.Counter()
     for t, fs in groups.items():
