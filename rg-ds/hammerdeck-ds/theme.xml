@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
     HammerDeck DS: Batocera's menu theme for the Anbernic RG DS
-    The forge from the HammerDeck intro, red neon, and the systems' names in the
-    HammerDeck metal lettering. Made for the RG DS's 640x480 top screen (4:3).
+    In the style of the CoinOPS theme: each system's artwork and real logo
+    (copied from CoinOPS on the HammerDeck PC by install-to-card), with
+    HammerDeck's red neon, fades and lettering. Made for the RG DS's 640x480 top screen (4:3).
 
     Artwork: branding/make_rgds_theme.py in the HammerDeck repo. This XML is
     written by hand. A system without a HammerDeck logo uses Batocera's own
@@ -82,51 +83,61 @@
     </view>
 
     <!-- ================================================ the system carousel -->
+    <!-- Like CoinOPS: each system's own artwork fills the screen, with its real
+         logo on the left over a dark-red fade, a red neon line and the game
+         count. The artwork and logos come from the CoinOPS theme on the
+         HammerDeck PC (install-to-card copies them to ./fanart and
+         ./systemlogos); without them, the forge and the HammerDeck lettering. -->
     <view name="system">
         <image name="background" extra="true">
-            <path>./art/bg-system.jpg</path>
-            <pos>0 0</pos>
-            <size>1 1</size>
+            <path>./fanart/${system.theme}.jpg</path>
+            <default>./art/bg-system.jpg</default>
+            <pos>0.5 0.5</pos>
+            <origin>0.5 0.5</origin>
+            <minSize>1 1</minSize>
             <zIndex>0</zIndex>
         </image>
-        <image name="band" extra="true">
-            <path>./art/band.png</path>
+        <image name="fade" extra="true">
+            <path>./art/fade-system.png</path>
             <pos>0 0</pos>
             <size>1 1</size>
             <zIndex>5</zIndex>
         </image>
         <image name="hammerdeck" extra="true">
             <path>./logos/hammerdeck.png</path>
-            <pos>0.5 0.09</pos>
-            <origin>0.5 0.5</origin>
-            <maxSize>0.56 0.08</maxSize>
+            <pos>0.045 0.07</pos>
+            <origin>0 0.5</origin>
+            <maxSize>0.34 0.05</maxSize>
             <zIndex>30</zIndex>
         </image>
-        <text name="edition" extra="true">
-            <text>DS EDITION</text>
-            <pos>0 0.15</pos>
-            <size>1 0.05</size>
-            <alignment>center</alignment>
-            <fontPath>${fontBold}</fontPath>
-            <fontSize>0.036</fontSize>
-            <color>${red}</color>
+        <text name="details" extra="true">
+            <text>${system.manufacturer}  ·  ${system.releaseYear}</text>
+            <pos>0.045 0.635</pos>
+            <size>0.6 0.06</size>
+            <alignment>left</alignment>
+            <fontPath>${fontSemiBold}</fontPath>
+            <fontSize>0.04</fontSize>
+            <color>${textLight}</color>
             <zIndex>30</zIndex>
         </text>
         <carousel name="systemcarousel">
             <type>horizontal</type>
-            <pos>0 0.33</pos>
-            <size>1 0.34</size>
+            <pos>0.045 0.33</pos>
+            <size>0.58 0.19</size>
             <color>00000000</color>
-            <logoSize>0.62 0.16</logoSize>
-            <logoScale>1.15</logoScale>
+            <logoSize>0.58 0.17</logoSize>
+            <logoScale>1</logoScale>
+            <logoAlignment>left</logoAlignment>
             <maxLogoCount>1</maxLogoCount>
             <systemInfoDelay>0</systemInfoDelay>
             <zIndex>20</zIndex>
         </carousel>
         <image name="logo">
-            <path>./logos/${system.theme}.png</path>
-            <path>${carbon}/art/logos/${system.theme}.svg</path>
+            <!-- Batocera keeps the last of these that exists: least wanted first -->
             <path>${carbon}/art/logos/${system.theme}.png</path>
+            <path>${carbon}/art/logos/${system.theme}.svg</path>
+            <path>./logos/${system.theme}.png</path>
+            <path>./systemlogos/${system.theme}.png</path>
             <linearSmooth>true</linearSmooth>
         </image>
         <text name="logoText">
@@ -136,13 +147,14 @@
             <forceUppercase>true</forceUppercase>
         </text>
         <text name="systemInfo">
-            <pos>0 0.7</pos>
-            <size>1 0.07</size>
-            <alignment>center</alignment>
+            <pos>0.045 0.56</pos>
+            <size>0.6 0.07</size>
+            <alignment>left</alignment>
             <backgroundColor>00000000</backgroundColor>
-            <fontPath>${fontSemiBold}</fontPath>
-            <fontSize>0.045</fontSize>
-            <color>${textLight}</color>
+            <fontPath>${fontBold}</fontPath>
+            <fontSize>0.05</fontSize>
+            <color>${red}</color>
+            <forceUppercase>true</forceUppercase>
             <zIndex>30</zIndex>
         </text>
     </view>
@@ -150,15 +162,25 @@
     <!-- ===================================================== the game lists -->
     <view name="basic, detailed, grid">
         <image name="background" extra="true">
-            <path>./art/bg-list.jpg</path>
-            <pos>0 0</pos>
-            <size>1 1</size>
+            <path>./fanart/${system.theme}.jpg</path>
+            <default>./art/bg-list.jpg</default>
+            <pos>0.5 0.5</pos>
+            <origin>0.5 0.5</origin>
+            <minSize>1 1</minSize>
             <zIndex>0</zIndex>
         </image>
+        <image name="darken" extra="true">
+            <path>./art/fade-list.png</path>
+            <pos>0 0</pos>
+            <size>1 1</size>
+            <zIndex>1</zIndex>
+        </image>
         <image name="logo">
-            <path>./logos/${system.theme}.png</path>
-            <path>${carbon}/art/logos/${system.theme}.svg</path>
+            <!-- Batocera keeps the last of these that exists: least wanted first -->
             <path>${carbon}/art/logos/${system.theme}.png</path>
+            <path>${carbon}/art/logos/${system.theme}.svg</path>
+            <path>./logos/${system.theme}.png</path>
+            <path>./systemlogos/${system.theme}.png</path>
             <pos>0.03 0.08</pos>
             <origin>0 0.5</origin>
             <maxSize>0.6 0.075</maxSize>

@@ -31,6 +31,31 @@ cp -r "$HERE/hammerdeck-ds" "$SHARE/themes/hammerdeck-ds"
 cp "$HERE/splash/hammerdeck.mp4" "$HERE/splash/hammerdeck.png" "$SHARE/splash/"
 echo "Theme and start-up video copied"
 
+# Each system's artwork and real logo, from the CoinOPS theme on this PC (the
+# CoinOPS-style system screen). They're CoinOPS's (and the characters are
+# Nintendo's), so they're copied from your own install, not kept in the repo.
+# Without them the theme falls back to the forge and the HammerDeck lettering.
+USER_HOME="$(getent passwd "${PKEXEC_UID:-${SUDO_UID:-$(id -u)}}" | cut -d: -f6)"
+COINOPS="${COINOPS:-$USER_HOME/retrodeck/ES-DE/themes/coinops-es-de/_inc/systems}"
+if [[ -d "$COINOPS/fanart" && -d "$COINOPS/logos" ]]; then
+    mkdir -p "$SHARE/themes/hammerdeck-ds/fanart" "$SHARE/themes/hammerdeck-ds/systemlogos"
+    n=0
+    # Batocera system (theme) name = CoinOPS name
+    for pair in nds=nds gba=gba gbc=gbc gb=gb snes=snes nes=nes n64=n64 \
+                favorites=auto-favorites auto-favorites=auto-favorites \
+                lastplayed=auto-lastplayed auto-lastplayed=auto-lastplayed \
+                all=auto-allgames allgames=auto-allgames auto-allgames=auto-allgames; do
+        bato="${pair%%=*}"; coin="${pair#*=}"
+        if [[ -f "$COINOPS/fanart/$coin.jpg" ]]; then
+            cp "$COINOPS/fanart/$coin.jpg" "$SHARE/themes/hammerdeck-ds/fanart/$bato.jpg"; n=$((n+1))
+        fi
+        [[ -f "$COINOPS/logos/$coin.png" ]] && cp "$COINOPS/logos/$coin.png" "$SHARE/themes/hammerdeck-ds/systemlogos/$bato.png"
+    done
+    echo "System artwork and logos from CoinOPS: $n systems"
+else
+    echo "CoinOPS theme not found on this PC: system screens use the forge instead"
+fi
+
 backup() { [[ -f "$1" && ! -f "$1.before-hammerdeck-ds" ]] && cp -p "$1" "$1.before-hammerdeck-ds" || true; }
 
 # EmulationStation: the HammerDeck theme, starting on the DS

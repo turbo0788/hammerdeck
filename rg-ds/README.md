@@ -17,6 +17,8 @@ don't remove it.
 
 | `pick-games.py`, `sync-games` | The games: `pick-games.py` picks one copy of each game from RetroDECK's ROMs on this PC (USA first; no demos, Download Station videos, event carts, protos or multi-game packs, except Nintendo's own), and `sync-games` makes the card match, copying what's missing and removing the rest (only files this PC also has, so nothing is lost). |
 
+**Look:** in the style of the CoinOPS theme. Each system's screen shows its artwork full-screen with its real logo, a red neon line and the game count over a dark-red fade, and its game list sits over the same artwork, darkened. `install-to-card` copies the artwork and logos from the CoinOPS theme installed in RetroDECK on this PC (they're CoinOPS's and the characters are Nintendo's, so they aren't kept in this repo). Without CoinOPS, the screens fall back to the forge and the HammerDeck lettering. See `preview-coinops-style.png`.
+
 To set up a card: put it in this computer, then
 
 ```bash

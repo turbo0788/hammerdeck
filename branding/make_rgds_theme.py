@@ -11,7 +11,10 @@ Writes into rg-ds/hammerdeck-ds/ (drawn at 1280x960, twice the screen, so it sta
 sharp if the RG DS is plugged into a TV):
   art/bg-system.jpg     the forge, blurred and darkened, behind the system carousel
   art/bg-list.jpg       the same, darker, behind the game lists
-  art/band.png          neon band behind the carousel
+  art/band.png          neon band behind the carousel (when there's no system art)
+  art/fade-system.png   dark-red fade over a system's artwork, with a neon line
+                        under the logo (the CoinOPS-style system screen)
+  art/fade-list.png     darkens a system's artwork behind its game list
   art/panel-list.png    neon panels for the game list and the game picture
   art/panel-basic.png   one wide panel (game list with no pictures)
   art/menu-frame.png    the menus' frame (nine-patch)
@@ -153,6 +156,30 @@ def band():
     save_png(Image.fromarray(arr, "RGBA"), "art/band.png")
 
 
+def fades():
+    """Over each system's artwork (copied from the CoinOPS theme by
+    install-to-card): a fade from the left and the bottom so the logo and the
+    text read clearly, and a red neon line under the logo; and a plain dark
+    layer for the game lists."""
+    xs = np.linspace(0, 1, W)[None, :]
+    ys = np.linspace(0, 1, H)[:, None]
+    left = 0.92 * (1 - np.clip(xs / 0.66, 0, 1)) ** 1.3
+    bottom = 0.9 * np.clip((ys - 0.5) / 0.5, 0, 1) ** 1.2
+    top = 0.55 * (1 - np.clip(ys / 0.16, 0, 1))
+    a = 1 - (1 - left) * (1 - bottom) * (1 - top)
+    rgba = np.zeros((H, W, 4), np.uint8)
+    rgba[..., :3] = (10, 4, 5)
+    rgba[..., 3] = (a * 255).astype(np.uint8)
+    img = Image.fromarray(rgba, "RGBA")
+    line = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    y = int(0.535 * H)
+    ImageDraw.Draw(line).line((int(0.045 * W), y, int(0.62 * W), y), fill=RED + (255,), width=4)
+    img = Image.alpha_composite(img, line.filter(ImageFilter.GaussianBlur(7)))
+    img = Image.alpha_composite(img, line)
+    save_png(img, "art/fade-system.png")
+    save_png(Image.new("RGBA", (W, H), (10, 4, 5, 190)), "art/fade-list.png")
+
+
 def menu_frame():
     """A small nine-patch for the menus: dark, chamfered, red edge."""
     s = 96
@@ -198,6 +225,7 @@ def splash():
 def main():
     backgrounds()
     band()
+    fades()
     # game list (left) and picture + description (right), below the header
     save_png(neon_panels([(36, 150, 700, 870), (730, 150, 1244, 870)]), "art/panel-list.png")
     save_png(neon_panels([(36, 150, 1244, 870)]), "art/panel-basic.png")
