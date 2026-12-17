@@ -15,10 +15,19 @@ don't remove it.
 | `boot/` | HammerDeck's boot logo: Batocera draws its logo on the top screen while the start-up video plays on the bottom one. `boot-custom.sh` (on the card's BATOCERA partition, which Batocera runs first thing at start-up and keeps through updates) puts `hammerdeck/boot-logo.png` in place of Batocera's before it's drawn. |
 | `install-to-card` | Copies both onto a Batocera card and sets it up DS-first: the HammerDeck theme, starting on the Nintendo DS, and DraStic for DS games (full speed with both screens). Games, saves and BIOS files are left alone. |
 
+| `pick-games.py`, `sync-games` | The games: `pick-games.py` picks one copy of each game from RetroDECK's ROMs on this PC (USA first; no demos, Download Station videos, event carts, protos or multi-game packs, except Nintendo's own), and `sync-games` makes the card match, copying what's missing and removing the rest (only files this PC also has, so nothing is lost). |
+
 To set up a card: put it in this computer, then
 
 ```bash
 pkexec rg-ds/install-to-card
+```
+
+and for the games (`--dry-run` first shows what would change):
+
+```bash
+rg-ds/pick-games.py ~/.local/state/hammerdeck/rg-ds-plan.json
+pkexec rg-ds/sync-games ~/.local/state/hammerdeck/rg-ds-plan.json /run/media/$USER/SHARE
 ```
 
 Batocera hides systems with no games, so the carousel shows only what's on the card.

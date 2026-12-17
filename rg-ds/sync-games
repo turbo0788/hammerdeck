@@ -1,0 +1,43 @@
+#!/usr/bin/python3
+"""Makes the games on a Batocera card match a plan from pick-games.py: copies the
+picked games that are missing from this PC's RetroDECK ROMs, and removes other
+game files from those systems' folders. Only touches the top level of each
+picked system's folder (no saves, art, BIOS or sub-folders), and never removes a
+file this PC doesn't also have, so everything removed can be copied back.
+
+    pkexec rg-ds/sync-games plan.json /path/to/SHARE [--dry-run]
+
+Run as root: the card's SHARE partition is root-owned. Writes the list of what it
+removed next to the plan (plan.removed.txt).
+"""
+import json, os, shutil, sys
+
+plan_path, share = sys.argv[1], sys.argv[2]
+dry = "--dry-run" in sys.argv
+plan = json.load(open(plan_path))
+src = plan["source"]
+SKIP_EXT = {".txt", ".xml", ".ips", ".bps", ".ups", ".cfg", ".srm", ".sav", ".state"}
+removed = []
+for system, files in plan["systems"].items():
+    want = set(files)
+    dst = os.path.join(share, "roms", system)
+    os.makedirs(dst, exist_ok=True)
+    have = {f for f in os.listdir(dst) if os.path.isfile(os.path.join(dst, f))
+            and os.path.splitext(f)[1].lower() not in SKIP_EXT}
+    add = sorted(want - have)
+    drop = sorted(f for f in have - want if os.path.exists(os.path.join(src, system, f)))
+    kept_unknown = sorted(f for f in have - want if f not in drop)
+    print(f"{system}: {len(want)} games; copy {len(add)}, remove {len(drop)}"
+          + (f", left alone (not on this PC) {len(kept_unknown)}" if kept_unknown else ""))
+    if dry:
+        continue
+    for f in add:
+        shutil.copyfile(os.path.join(src, system, f), os.path.join(dst, f + ".part"))
+        os.replace(os.path.join(dst, f + ".part"), os.path.join(dst, f))
+    for f in drop:
+        os.remove(os.path.join(dst, f))
+        removed.append(f"{system}/{f}")
+if not dry:
+    with open(os.path.splitext(plan_path)[0] + ".removed.txt", "w") as fh:
+        fh.write("\n".join(removed) + "\n")
+    os.sync()
