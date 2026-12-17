@@ -1,11 +1,11 @@
 #!/bin/bash
 # Puts HammerDeck DS on a Batocera card for the Anbernic RG DS: the HammerDeck menu
-# theme, the HammerDeck start-up video, and DS-first settings (starts on the DS,
+# theme, the HammerDeck start-up video and boot logo, and DS-first settings (starts on the DS,
 # DraStic for DS games). Only adds and changes those things: games, saves, BIOS and
 # everything else on the card stay as they are. Run it again after changing the
 # theme to update the card.
 #
-#   pkexec rg-ds/install-to-card [/path/to/SHARE]
+#   pkexec rg-ds/install-to-card [/path/to/SHARE [/path/to/BATOCERA]]
 #
 # The card's SHARE partition is root-owned (ext4), hence pkexec. With no path it
 # looks for a mounted partition labelled SHARE. The menu settings and batocera.conf
@@ -65,5 +65,21 @@ for key, value in (("nds.emulator", "drastic"), ("nds.core", "drastic")):
 open(path, "w").write(text)
 EOF
 echo "DS emulator: DraStic"
+# Boot logo on the top screen: boot-custom.sh on the BATOCERA (boot) partition puts
+# HammerDeck's picture in place of Batocera's logo before it's drawn
+BOOT="${2:-$(findmnt -rn -S LABEL=BATOCERA -o TARGET | head -1 || true)}"
+if [[ -n "$BOOT" && -d "$BOOT/boot" ]]; then
+    if [[ -f "$BOOT/boot-custom.sh" ]] && ! grep -q "HammerDeck DS" "$BOOT/boot-custom.sh" \
+            && [[ ! -f "$BOOT/boot-custom.sh.before-hammerdeck-ds" ]]; then
+        mv "$BOOT/boot-custom.sh" "$BOOT/boot-custom.sh.before-hammerdeck-ds"
+    fi
+    mkdir -p "$BOOT/hammerdeck"
+    cp "$HERE/boot/hammerdeck/boot-logo.png" "$BOOT/hammerdeck/"
+    cp "$HERE/boot/boot-custom.sh" "$BOOT/boot-custom.sh"
+    echo "Boot logo: HammerDeck"
+else
+    echo "Boot partition (BATOCERA) not found: boot logo not changed" >&2
+fi
+
 sync
 echo "Done. Eject the card, put it in the RG DS and turn it on."

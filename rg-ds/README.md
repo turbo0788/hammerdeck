@@ -12,6 +12,7 @@ don't remove it.
 |---|---|
 | `hammerdeck-ds/` | The menu theme: the forge from the HammerDeck intro, red neon panels, and the systems' names in the HammerDeck metal lettering. Made for the 640x480 top screen. Systems without a HammerDeck logo use Batocera's own (from its built-in Carbon theme). |
 | `splash/hammerdeck.mp4` | The HammerDeck intro (the hammer striking the anvil) at 640x480, played while the RG DS starts. `hammerdeck.png` is one frame of it, for boards that show a picture. |
+| `boot/` | HammerDeck's boot logo: Batocera draws its logo on the top screen while the start-up video plays on the bottom one. `boot-custom.sh` (on the card's BATOCERA partition, which Batocera runs first thing at start-up and keeps through updates) puts `hammerdeck/boot-logo.png` in place of Batocera's before it's drawn. |
 | `install-to-card` | Copies both onto a Batocera card and sets it up DS-first: the HammerDeck theme, starting on the Nintendo DS, and DraStic for DS games (full speed with both screens). Games, saves and BIOS files are left alone. |
 
 To set up a card: put it in this computer, then

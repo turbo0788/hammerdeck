@@ -17,7 +17,8 @@ sharp if the RG DS is plugged into a TV):
   art/menu-frame.png    the menus' frame (nine-patch)
   logos/*.png           the systems' names in the HammerDeck metal lettering
   fonts/                Chakra Petch (Open Font License), the wallpaper's font
-and rg-ds/splash/hammerdeck.mp4 / .png, the start-up video and picture (640x480).
+and rg-ds/splash/hammerdeck.mp4 / .png, the start-up video and picture (640x480),
+and rg-ds/boot/hammerdeck/boot-logo.png, the boot logo (see rg-ds/boot/boot-custom.sh).
 
 The theme's XML is written by hand. Needs numpy, Pillow and opencv-python (the
 branding venv), ffmpeg, and Chakra Petch Regular, SemiBold and Bold plus OFL.txt
@@ -187,6 +188,11 @@ def splash():
                     "-vf", "crop=ih*4/3:ih,scale=640:480:flags=lanczos",
                     os.path.join(d, "hammerdeck.png")], check=True)
     print("splash: hammerdeck.mp4, hammerdeck.png (640x480)")
+    # Batocera's boot logo (top screen, while the video plays on the bottom one):
+    # the lettering lit up, at twice the screen size (Batocera crops it to fit)
+    os.makedirs(os.path.join(OUT, "boot", "hammerdeck"), exist_ok=True)
+    frame(7).save(os.path.join(OUT, "boot", "hammerdeck", "boot-logo.png"), optimize=True)
+    print("boot logo: boot/hammerdeck/boot-logo.png (1280x960)")
 
 
 def main():
