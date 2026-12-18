@@ -16,6 +16,7 @@ plan_path, share = sys.argv[1], sys.argv[2]
 dry = "--dry-run" in sys.argv
 plan = json.load(open(plan_path))
 src = plan["source"]
+folders = plan.get("folders", {})   # card folder -> this PC's folder, when they differ
 SKIP_EXT = {".txt", ".xml", ".ips", ".bps", ".ups", ".cfg", ".srm", ".sav", ".state"}
 removed = []
 for system, files in plan["systems"].items():
@@ -26,14 +27,15 @@ for system, files in plan["systems"].items():
     have = {f for f in (os.listdir(dst) if os.path.isdir(dst) else []) if os.path.isfile(os.path.join(dst, f))
             and os.path.splitext(f)[1].lower() not in SKIP_EXT}
     add = sorted(want - have)
-    drop = sorted(f for f in have - want if os.path.exists(os.path.join(src, system, f)))
+    pc = os.path.join(src, folders.get(system, system))
+    drop = sorted(f for f in have - want if os.path.exists(os.path.join(pc, f)))
     kept_unknown = sorted(f for f in have - want if f not in drop)
     print(f"{system}: {len(want)} games; copy {len(add)}, remove {len(drop)}"
           + (f", left alone (not on this PC) {len(kept_unknown)}" if kept_unknown else ""))
     if dry:
         continue
     for f in add:
-        shutil.copyfile(os.path.join(src, system, f), os.path.join(dst, f + ".part"))
+        shutil.copyfile(os.path.join(pc, f), os.path.join(dst, f + ".part"))
         os.replace(os.path.join(dst, f + ".part"), os.path.join(dst, f))
     for f in drop:
         os.remove(os.path.join(dst, f))

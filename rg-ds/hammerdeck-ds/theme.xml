@@ -25,6 +25,8 @@
 
     <!-- ============================================================ menus -->
     <view name="menu">
+        <!-- Menus keep Batocera's own font: with Chakra Petch, the RG DS drew only
+             some capital letters in the quit menu (only the S's in "RESTART SYSTEM") -->
         <menuBackground name="menubg">
             <color>0B0909F2</color>
             <path>./art/menu-frame.png</path>
@@ -34,17 +36,14 @@
             <scrollbarAlignment>innerright</scrollbarAlignment>
         </menuBackground>
         <menuText name="menutitle">
-            <fontPath>${fontBold}</fontPath>
             <fontSize>0.05</fontSize>
             <color>${red}</color>
         </menuText>
         <menuText name="menufooter">
-            <fontPath>${fontRegular}</fontPath>
             <fontSize>0.03</fontSize>
             <color>${textDim}</color>
         </menuText>
         <menuText name="menutext">
-            <fontPath>${fontSemiBold}</fontPath>
             <fontSize>0.042</fontSize>
             <color>${textLight}</color>
             <separatorColor>FF2A2A20</separatorColor>
@@ -54,12 +53,10 @@
             <selectedColor>FFFFFF</selectedColor>
         </menuText>
         <menuTextSmall name="menutextsmall">
-            <fontPath>${fontRegular}</fontPath>
             <fontSize>0.03</fontSize>
             <color>${textDim}</color>
         </menuTextSmall>
         <menuGroup name="menugroup">
-            <fontPath>${fontBold}</fontPath>
             <fontSize>0.032</fontSize>
             <color>${red}</color>
             <backgroundColor>00000000</backgroundColor>
