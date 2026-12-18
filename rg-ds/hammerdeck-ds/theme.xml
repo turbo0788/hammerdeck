@@ -66,6 +66,70 @@
     </view>
 
     <!-- ============================================== everywhere: help bar -->
+    <!-- =============================== menu letters, made ahead of time -->
+    <!-- On the RG DS, ES can make a letter's picture only while drawing the
+         normal screen. The power-button menu opens from a background task, so
+         any letter not drawn before came out blank (only the S's, U's, N's...
+         the system screen had already used). These invisible lines, off the
+         screen, in Batocera's own menu font at its menu sizes, make every
+         letter when the theme loads. -->
+    <view name="system, basic, detailed, grid">
+        <text name="glyphwarm15" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.03188</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm16" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.03396</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm17" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.03604</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm20" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.04229</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm21" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.04438</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm22" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.04646</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm39" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.08187</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm40" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.08396</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm41" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.08604</fontSize>
+            <color>00000000</color>
+        </text>
+    </view>
+
     <view name="system, basic, detailed, grid">
         <helpsystem name="help">
             <pos>0.02 0.985</pos>
