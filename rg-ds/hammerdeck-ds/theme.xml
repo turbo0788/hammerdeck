@@ -25,8 +25,11 @@
 
     <!-- ============================================================ menus -->
     <view name="menu">
-        <!-- Menus keep Batocera's own font: with Chakra Petch, the RG DS drew only
-             some capital letters in the quit menu (only the S's in "RESTART SYSTEM") -->
+        <!-- Menus keep Batocera's own font and sizes. ES on the RG DS can make a font's
+             texture only on its drawing thread: a menu or message opened from a background
+             task in a font or size not used yet got glGenTextures failed and drew blank
+             (only letters already cached showed: the S's of "RESTART SYSTEM"). The
+             built-in font and sizes are made at start-up, so they're always ready. -->
         <menuBackground name="menubg">
             <color>0B0909F2</color>
             <path>./art/menu-frame.png</path>
@@ -36,15 +39,12 @@
             <scrollbarAlignment>innerright</scrollbarAlignment>
         </menuBackground>
         <menuText name="menutitle">
-            <fontSize>0.05</fontSize>
             <color>${red}</color>
         </menuText>
         <menuText name="menufooter">
-            <fontSize>0.03</fontSize>
             <color>${textDim}</color>
         </menuText>
         <menuText name="menutext">
-            <fontSize>0.042</fontSize>
             <color>${textLight}</color>
             <separatorColor>FF2A2A20</separatorColor>
             <selectorColor>${redDim}</selectorColor>
@@ -53,11 +53,9 @@
             <selectedColor>FFFFFF</selectedColor>
         </menuText>
         <menuTextSmall name="menutextsmall">
-            <fontSize>0.03</fontSize>
             <color>${textDim}</color>
         </menuTextSmall>
         <menuGroup name="menugroup">
-            <fontSize>0.032</fontSize>
             <color>${red}</color>
             <backgroundColor>00000000</backgroundColor>
             <lineSpacing>2</lineSpacing>
