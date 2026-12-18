@@ -345,6 +345,12 @@
             <fontSize>0.10896</fontSize>
             <color>00000000</color>
         </text>
+        <text name="glyphwarm53" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.11104</fontSize>
+            <color>00000000</color>
+        </text>
         <text name="glyphwarm54" extra="true">
             <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
             <pos>0 1.5</pos><size>4 0.1</size>
