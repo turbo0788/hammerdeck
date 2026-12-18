@@ -90,6 +90,36 @@ for key, value in (("nds.emulator", "drastic"), ("nds.core", "drastic")):
 open(path, "w").write(text)
 EOF
 echo "DS emulator: DraStic"
+
+# Godmode Handheld: cheats from your phone (github.com/turbo0788/godmode, built
+# with its setup/batocera-build.sh). Runs as a Batocera service; RetroArch's
+# network commands let Godmode switch RetroArch cheats.
+GODMODE="${GODMODE:-$USER_HOME/Projects/godmode/setup/dist/godmode-batocera-arm64}"
+if [[ -x "$GODMODE/system/godmode/godmode-handheld" ]]; then
+    mkdir -p "$SHARE/system/godmode" "$SHARE/system/services"
+    cp -r "$GODMODE/system/godmode/." "$SHARE/system/godmode/"
+    cp "$GODMODE/system/services/godmode" "$SHARE/system/services/godmode"
+    chmod +x "$SHARE/system/services/godmode" "$SHARE/system/godmode/godmode-handheld" "$SHARE/system/godmode/bin/"*Link
+    python3 - "$CONF" <<'PY'
+import re, sys
+path = sys.argv[1]
+text = open(path).read()
+m = re.search(r"^system\.services=(.*)$", text, flags=re.M)
+services = m.group(1).split() if m else []
+if "godmode" not in services:
+    services.append("godmode")
+line = "system.services=" + " ".join(services)
+text = text.replace(m.group(0), line) if m else text.rstrip("\n") + "\n" + line + "\n"
+key = "global.retroarch.network_cmd_enable"
+text, n = re.subn(rf"^#?\s*{re.escape(key)}=.*$", f"{key}=true", text, flags=re.M)
+if not n:
+    text = text.rstrip("\n") + f"\n{key}=true\n"
+open(path, "w").write(text)
+PY
+    echo "Godmode: on (open http://batocera.local:8080 on your phone)"
+else
+    echo "Godmode not built here: skipped (setup/batocera-build.sh in the godmode repo)"
+fi
 # Boot logo on the top screen: boot-custom.sh on the BATOCERA (boot) partition puts
 # HammerDeck's picture in place of Batocera's logo before it's drawn
 BOOT="${2:-$(findmnt -rn -S LABEL=BATOCERA -o TARGET | head -1 || true)}"
