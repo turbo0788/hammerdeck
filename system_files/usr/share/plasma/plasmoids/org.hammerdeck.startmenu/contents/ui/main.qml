@@ -25,7 +25,7 @@ PlasmoidItem {
     readonly property var defaultPins: [
         "steam.desktop", "hammerdeck-retro-mode.desktop", "org.mozilla.firefox.desktop",
         "org.kde.dolphin.desktop", "org.kde.konsole.desktop", "systemsettings.desktop",
-        "hammerdeck-game-options.desktop", "hammerdeck-update.desktop", "net.lutris.Lutris.desktop",
+        "hammerdeck-game-options.desktop", "io.github.turbo0788.HammerDeckUpdate.desktop", "net.lutris.Lutris.desktop",
         "com.heroicgameslauncher.hgl.desktop", "io.github.kolunmi.Bazaar.desktop", "org.kde.kcalc.desktop"
     ]
 

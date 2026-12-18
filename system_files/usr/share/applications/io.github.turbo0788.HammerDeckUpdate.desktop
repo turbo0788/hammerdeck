@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=HammerDeck Update
+GenericName=System Update
+Comment=Check for and install HammerDeck updates
+Exec=hammerdeck-update
+Icon=hammerdeck-update
+Terminal=false
+Type=Application
+Categories=System;Settings;
+Keywords=update;upgrade;system;software;bootc;
+StartupNotify=true
+StartupWMClass=io.github.turbo0788.HammerDeckUpdate
