@@ -71,10 +71,34 @@
          normal screen. The power-button menu opens from a background task, so
          any letter not drawn before came out blank (only the S's, U's, N's...
          the system screen had already used). These invisible lines, off the
-         screen, in Batocera's own menu font at every size from 12 to 52 px (its menu
+         screen, in Batocera's own menu font at every size from 8 to 100 px (its menu
          sizes depend on the screen), make every
          letter when the theme loads. -->
     <view name="system, basic, detailed, grid">
+        <text name="glyphwarm8" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.01729</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm9" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.01937</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm10" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.02146</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm11" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.02354</fontSize>
+            <color>00000000</color>
+        </text>
         <text name="glyphwarm12" extra="true">
             <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
             <pos>0 1.5</pos><size>4 0.1</size>
@@ -319,6 +343,288 @@
             <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
             <pos>0 1.5</pos><size>4 0.1</size>
             <fontSize>0.10896</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm54" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.11312</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm55" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.11521</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm56" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.11729</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm57" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.11937</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm58" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.12146</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm59" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.12354</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm60" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.12562</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm61" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.12771</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm62" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.12979</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm63" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.13187</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm64" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.13396</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm65" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.13604</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm66" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.13812</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm67" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.14021</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm68" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.14229</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm69" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.14438</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm70" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.14646</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm71" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.14854</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm72" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.15062</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm73" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.15271</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm74" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.15479</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm75" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.15687</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm76" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.15896</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm77" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.16104</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm78" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.16312</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm79" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.16521</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm80" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.16729</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm81" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.16937</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm82" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.17146</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm83" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.17354</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm84" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.17563</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm85" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.17771</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm86" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.17979</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm87" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.18187</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm88" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.18396</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm89" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.18604</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm90" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.18812</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm91" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.19021</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm92" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.19229</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm93" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.19437</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm94" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.19646</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm95" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.19854</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm96" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.20062</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm97" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.20271</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm98" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.20479</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm99" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.20688</fontSize>
+            <color>00000000</color>
+        </text>
+        <text name="glyphwarm100" extra="true">
+            <text>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;!?'&quot;()[]/-+%&amp;_*#@&lt;&gt;=&gt;</text>
+            <pos>0 1.5</pos><size>4 0.1</size>
+            <fontSize>0.20896</fontSize>
             <color>00000000</color>
         </text>
     </view>
