@@ -28,6 +28,14 @@ echo "Card: $SHARE"
 mkdir -p "$SHARE/themes" "$SHARE/splash"
 rm -rf "$SHARE/themes/hammerdeck-ds"
 cp -r "$HERE/hammerdeck-ds" "$SHARE/themes/hammerdeck-ds"
+# the full-screen art is drawn at twice the screen size; the RG DS gets it at its
+# own 640x480, which keeps EmulationStation's video memory free (menus' text)
+if command -v magick > /dev/null; then
+    for f in "$SHARE/themes/hammerdeck-ds/art/"{bg-system,bg-list}.jpg \
+             "$SHARE/themes/hammerdeck-ds/art/"{band,fade-system,fade-list,panel-list,panel-basic}.png; do
+        [[ -f "$f" ]] && magick "$f" -resize 640x480 "$f"
+    done
+fi
 cp "$HERE/splash/hammerdeck.mp4" "$HERE/splash/hammerdeck.png" "$SHARE/splash/"
 echo "Theme and start-up video copied"
 
@@ -47,7 +55,15 @@ if [[ -d "$COINOPS/fanart" && -d "$COINOPS/logos" ]]; then
                 all=auto-allgames allgames=auto-allgames auto-allgames=auto-allgames; do
         bato="${pair%%=*}"; coin="${pair#*=}"
         if [[ -f "$COINOPS/fanart/$coin.jpg" ]]; then
-            cp "$COINOPS/fanart/$coin.jpg" "$SHARE/themes/hammerdeck-ds/fanart/$bato.jpg"; n=$((n+1))
+            # at the RG DS's own 640x480 (the middle of the 16:9 picture): full-size
+            # pictures filled EmulationStation's video memory and broke the menus' text
+            if command -v magick > /dev/null; then
+                magick "$COINOPS/fanart/$coin.jpg" -resize 640x480^ -gravity center -extent 640x480 \
+                    -quality 88 "$SHARE/themes/hammerdeck-ds/fanart/$bato.jpg"
+            else
+                cp "$COINOPS/fanart/$coin.jpg" "$SHARE/themes/hammerdeck-ds/fanart/$bato.jpg"
+            fi
+            n=$((n+1))
         fi
         [[ -f "$COINOPS/logos/$coin.png" ]] && cp "$COINOPS/logos/$coin.png" "$SHARE/themes/hammerdeck-ds/systemlogos/$bato.png"
     done
