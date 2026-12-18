@@ -233,9 +233,10 @@
             <zIndex>-5</zIndex>
         </text>
         <!-- Batocera's own clock box is 32 pixels wide here: "09:05 AM" showed as "09:".
-             Top right, left of the battery. -->
+             Top right, level with the Wi-Fi, battery and "100%", which take up the last
+             0.185 of the width. -->
         <text name="clock">
-            <pos>0.69 0.012</pos>
+            <pos>0.535 0.028</pos>
             <size>0.25 0.04</size>
             <alignment>right</alignment>
             <verticalAlignment>center</verticalAlignment>
