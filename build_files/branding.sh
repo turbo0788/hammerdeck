@@ -261,6 +261,9 @@ grep -v '^#' /ctx/icons/map.txt | while read -r src names; do
     install -m644 "/ctx/icons/$src.png" "$IT/apps/256/hd-$src.png"
     for n in $names; do ln -sf "hd-$src.png" "$IT/apps/256/$n.png"; done
 done
+# Breeze's index.theme tells KDE to look only for .svg; the tiles are .png
+sed -i 's/^KDE-Extensions=.*/KDE-Extensions=.svg,.png/' "$IT/index.theme"
+grep -q '^KDE-Extensions=.svg,.png$' "$IT/index.theme" || echo "KDE-Extensions=.svg,.png" >> "$IT/index.theme"
 gtk-update-icon-cache -f "$IT" 2>/dev/null || true
 # Other apps' own icons in a HammerDeck neon tile (done per user, at login and when
 # apps are installed: hammerdeck-icon-frames); this is the empty tile they go in
