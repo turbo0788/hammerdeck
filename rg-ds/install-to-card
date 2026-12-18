@@ -49,7 +49,7 @@ if [[ -d "$COINOPS/fanart" && -d "$COINOPS/logos" ]]; then
     mkdir -p "$SHARE/themes/hammerdeck-ds/fanart" "$SHARE/themes/hammerdeck-ds/systemlogos"
     n=0
     # Batocera system (theme) name = CoinOPS name
-    for pair in nds=nds gba=gba gbc=gbc gb=gb snes=snes nes=nes n64=n64 \
+    for pair in nds=nds gba=gba gbc=gbc gb=gb snes=snes nes=nes n64=n64 megadrive=genesis \
                 favorites=auto-favorites auto-favorites=auto-favorites \
                 lastplayed=auto-lastplayed auto-lastplayed=auto-lastplayed \
                 all=auto-allgames allgames=auto-allgames auto-allgames=auto-allgames; do
