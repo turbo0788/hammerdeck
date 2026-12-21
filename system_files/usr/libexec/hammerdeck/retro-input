@@ -163,32 +163,58 @@ SDL_NAMES = [
 ]
 
 
-def pad_names():
-    """Kernel names of the connected controllers (joystick devices), in order."""
+def pads():
+    """The connected controllers (joystick devices), in order:
+    [{"name", "bus", "vendor", "product", "version"}]."""
+    if os.environ.get("HD_FAKE_PADS"):                    # for testing
+        return json.loads(os.environ["HD_FAKE_PADS"])
     try:
         with open("/proc/bus/input/devices") as f:
             blocks = f.read().split("\n\n")
     except OSError:
         return []
-    return [m.group(1) for b in blocks if re.search(r"^H: Handlers=.*\bjs\d+", b, re.M)
-            for m in [re.search(r'^N: Name="(.*)"', b, re.M)] if m]
+    found = []
+    for b in blocks:
+        name = re.search(r'^N: Name="(.*)"', b, re.M)
+        ids = re.search(r"^I: Bus=(\w+) Vendor=(\w+) Product=(\w+) Version=(\w+)", b, re.M)
+        if name and ids and re.search(r"^H: Handlers=.*\bjs\d+", b, re.M):
+            found.append(dict(zip(("bus", "vendor", "product", "version"),
+                                  (int(x, 16) for x in ids.groups())), name=name.group(1)))
+    return found
+
+
+def sdl_guid(pad):
+    """The id SDL (so xemu too) gives a controller: bus, checksum of its name,
+    vendor, product, version; each as two bytes, low byte first."""
+    crc = 0
+    for byte in pad["name"].encode():
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return b"".join(n.to_bytes(2, "little") for n in
+                    (pad["bus"], crc, pad["vendor"], 0, pad["product"], 0, pad["version"], 0)).hex()
 
 
 def rpcs3_pad_name():
     """What RPCS3 calls the first connected controller, or None if unknown."""
     if os.environ.get("HD_FAKE_PAD_NAME"):                # for testing
         return os.environ["HD_FAKE_PAD_NAME"]
-    names = pad_names()
-    if names:
-        for pattern, sdl in SDL_NAMES:
-            if re.search(pattern, names[0], re.I):
-                return sdl
-    try:    # RPCS3's own last log lists the pads it found
-        with open(RPCS3_LOG, errors="replace") as f:
-            found = re.findall(r"SDL: Found game pad 1: .*?name='([^']+)'", f.read())
-        return found[-1] if found else None
-    except OSError:
+    connected = pads()
+    if not connected:
         return None
+    pad = connected[0]
+    try:    # RPCS3's own last log lists the pads it found: use its name for this one
+        with open(RPCS3_LOG, errors="replace") as f:
+            for name, vid, pid in re.findall(r"SDL: Found game pad \d+: .*?name='([^']+)'.*?"
+                                             r"vid=0x(\w+), pid=0x(\w+)", f.read()):
+                if (int(vid, 16), int(pid, 16)) == (pad["vendor"], pad["product"]):
+                    return name
+    except OSError:
+        pass
+    for pattern, sdl in SDL_NAMES:
+        if re.search(pattern, pad["name"], re.I):
+            return sdl
+    return pad["name"]      # SDL uses the controller's own name when it has no nicer one
 
 
 def rpcs3_match_pad(text):
@@ -245,33 +271,43 @@ def rpcs3(keyboard):
 
 
 # ---------------------------------------------------------------- Xbox: xemu
+def xemu_port(text, port, value):
+    """Set (or with None, remove) what's plugged into one of xemu's ports."""
+    line = rf"^{port} = '[^']*'\n?"
+    if value is None:
+        return re.sub(line, "", text, count=1, flags=re.M)
+    if re.search(line, text, re.M):
+        return re.sub(line, f"{port} = '{value}'\n", text, count=1, flags=re.M)
+    if re.search(r"^\[input\.bindings\]$", text, re.M):
+        return re.sub(r"^\[input\.bindings\]$", f"[input.bindings]\n{port} = '{value}'", text,
+                      count=1, flags=re.M)
+    return text + f"\n[input.bindings]\n{port} = '{value}'\n"
+
+
 def xemu(keyboard):
+    """Port 1 (player 1): the keyboard, or the controller that's connected. xemu
+    remembers one particular controller per port, so a different one ended up in
+    port 2, as player 2."""
     if not os.path.exists(XEMU):
         return "not installed"
     text = read(XEMU)
     m = re.search(r"^port1 = '([^']*)'$", text, re.M)
     cur = m.group(1) if m else None
-    if keyboard and cur != "keyboard":
+    if keyboard:
+        if cur == "keyboard":
+            return "keyboard"
         save("xemu", cur or "")
-        if m:
-            text = text[:m.start()] + "port1 = 'keyboard'" + text[m.end():]
-        elif re.search(r"^\[input\.bindings\]$", text, re.M):
-            text = re.sub(r"^\[input\.bindings\]$", "[input.bindings]\nport1 = 'keyboard'", text,
-                          count=1, flags=re.M)
-        else:
-            text += "\n[input.bindings]\nport1 = 'keyboard'\n"
-        write(XEMU, text)
+        write(XEMU, xemu_port(text, "port1", "keyboard"))
         return "switched to keyboard"
-    if not keyboard and cur == "keyboard":
-        old = saved("xemu")
-        if old is not None:
-            if old:
-                text = text[:m.start()] + f"port1 = '{old}'" + text[m.end():]
-            else:
-                text = text[:m.start()] + text[m.end():].lstrip("\n")
-            write(XEMU, text)
-            return "switched back to the controller"
-    return "keyboard" if cur == "keyboard" else "controller"
+    ids = [sdl_guid(p) for p in pads()]
+    if not ids or cur in ids:
+        return "keyboard" if cur == "keyboard" else "controller"
+    new = xemu_port(text, "port1", ids[0])
+    for port in ("port2", "port3", "port4"):       # one controller can't be in two ports
+        if re.search(rf"^{port} = '{ids[0]}'$", new, re.M):
+            new = xemu_port(new, port, None)
+    write(XEMU, new)
+    return "switched to the controller"
 
 
 # ---------------------------------------------------------------- 3DS: Azahar
