@@ -17,11 +17,17 @@ How it works
   account saved in ES-DE (Other settings -> Scraper -> Account). No account, no run.
 - A game "needs art" when ES-DE has no cover and no screenshot for it in
   downloaded_media. Games that still have none after a look-up (unknown to
-  ScreenScraper, or no pictures there) are skipped for 30 days.
+  ScreenScraper, or no pictures there) are skipped for 30 days. Before games are
+  marked like that, a game ScreenScraper is known to have is looked up as well: if
+  even that one isn't found, ScreenScraper has trouble, nothing is marked and the
+  run stops until later.
+- Games from numbered ROM sets ("057 arkanoid") that aren't found are looked up once
+  more without the number (as aliases in Skyscraper's own aliasMap.csv).
 - Works in batches of 25 games and saves the art after each, so a stop, log-out
   or the daily limit loses at most one batch. Games already looked up are never
   asked for again (Skyscraper's cache), so a new run carries on where the last
-  one stopped.
+  one stopped. The exception: a game with cached details but no pictures anywhere
+  (renamed since, so its art has the old name) is fetched afresh.
 - Fetches: details (name, description, date, developer, publisher, genre, players,
   rating) and all the art Skyscraper can get: cover, back cover, screenshot, logo
   (ES-DE's "marquee"), cartridge/disc picture, fan art, manual and video. About 5
@@ -78,6 +84,9 @@ PEAS = ["/usr/share/skyscraper/peas.json", os.path.join(HOME, ".skyscraper/peas.
         os.path.join(os.path.dirname(os.path.dirname(SKYSCRAPER)), "share/skyscraper/peas.json")]
 RETRY_DAYS = 30
 BATCH = 25           # games per batch: art and look-ups are saved after each one
+ALIASES = os.path.join(HOME, ".skyscraper", "aliasMap.csv")
+NUMBERED = re.compile(r"^\d{3} (?=\D)")   # "057 arkanoid": a place in a ROM set's list
+NUMBERED_MIN = 10    # a system has a numbered set with this many such names ("720 degrees" is just a game)
 
 # ES-DE system -> Skyscraper platform, where the names differ
 PLATFORM = {
@@ -255,6 +264,51 @@ def todo_list():
     return out
 
 
+def numbered_set(system):
+    """Whether a system's games come from a numbered ROM set."""
+    try:
+        return sum(1 for f in os.listdir(os.path.join(ROMS, system)) if NUMBERED.match(f)) >= NUMBERED_MIN
+    except OSError:
+        return False
+
+
+def add_aliases(stems):
+    """Have Skyscraper look these games up without their list number."""
+    try:
+        text = open(ALIASES, encoding="utf-8").read()
+    except OSError:
+        text = ""
+    have = {l.split(";", 1)[0] for l in text.splitlines() if ";" in l and not l.startswith("#")}
+    new = [s for s in stems if s not in have and ";" not in s]
+    if new:
+        os.makedirs(os.path.dirname(ALIASES), exist_ok=True)
+        with open(ALIASES, "a", encoding="utf-8") as f:
+            if text and not text.endswith("\n"):
+                f.write("\n")
+            f.writelines(f"{s};{NUMBERED.sub('', s)}\n" for s in new)
+    return set(new)
+
+
+def known_game():
+    """(system, platform, rom) of a small game ScreenScraper has: one it was found on
+    before, whose details are in SAVED. None if nothing was ever found."""
+    best = None
+    for fn in (sorted(os.listdir(SAVED)) if os.path.isdir(SAVED) else []):
+        system = fn[:-4]
+        if not fn.endswith(".xml") or system in SKIP:
+            continue
+        _, gl = read_gamelist(os.path.join(SAVED, fn))
+        for g in (gl.findall("game") if gl is not None else []):
+            rel = (g.findtext("path") or "")[2:]
+            try:
+                size = os.path.getsize(os.path.join(ROMS, system, rel))
+            except OSError:
+                continue
+            if g.findtext("desc") and size and has_art(system, rel) and (best is None or size < best[0]):
+                best = (size, system, PLATFORM.get(system, system), rel)
+    return best[1:] if best else None
+
+
 def esde_running():
     return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "es-de"],
                           stdout=subprocess.DEVNULL).returncode == 0
@@ -400,6 +454,7 @@ class Runner:
         self.paused = False
         self.stopping = False
         self.quota = False
+        self.trouble = False   # ScreenScraper doesn't answer properly
         signal.signal(signal.SIGTERM, self.on_term)
         signal.signal(signal.SIGINT, self.on_term)
 
@@ -458,47 +513,120 @@ class Runner:
         """Look up a batch of games and put their art in ES-DE.
         Returns (games that got art, False if stopped or out of quota)."""
         tmp = tempfile.mkdtemp(prefix="scrape-", dir=DATA)
-        inc = os.path.join(tmp, "games.txt")
-        with open(inc, "w") as f:
-            for g in batch:
-                f.write(os.path.join(root, g) + "\n")
-        answered = set()   # games ScreenScraper gave an answer for
+        try:
+            return self.scrape_batch_in(tmp, system, plat, root, cfg, batch, base)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
-        def on_gather(line):
-            # e.g. "#12/100 (T1) Pass 1 ---- Game 'Contra (USA)' found! :) ----"
-            g = re.search(r"---- Game '(.*)' (found|not found)", line)
-            if g:
-                answered.add(g.group(1))
-            m = re.match(r"#(\d+)/(\d+)", line)
-            if m:
-                state(done=base + int(m.group(1)), **({"game": g.group(1)} if g else {}))
-            if "request limit has been reached" in line or "Votre quota" in line:
-                self.quota = True
+    def answers(self, cfg, tmp):
+        """Whether ScreenScraper answers properly now: a game it has is found."""
+        game = known_game()
+        if not game:
+            return True   # nothing to compare with
+        system, plat, rel = game
+        hit = []
+        # its own cache folder, so that it's really asked for
+        self.skyscraper(["-c", cfg, "-p", plat, "-s", "screenscraper", "-i", os.path.join(ROMS, system),
+                         "-d", os.path.join(tmp, "check"), "--flags", "unattend",
+                         os.path.join(ROMS, system, rel)],
+                        lambda l: hit.append(1) if re.search(r"---- Game '.*' found", l) else None)
+        return bool(hit)
+
+    def scrape_batch_in(self, tmp, system, plat, root, cfg, batch, base):
+        def stem(g):
+            return os.path.splitext(os.path.basename(g))[0]
+
+        def gather(games, args, progress=False):
+            """Look games up. Returns (found, not found, skipped as already cached), in order."""
+            inc = os.path.join(tmp, "games.txt")
+            with open(inc, "w") as f:
+                f.writelines(os.path.join(root, g) + "\n" for g in games)
+            found, missing, skipped = [], [], []
+
+            def on_line(line):
+                g = re.search(r"---- Game '(.*)' (found|not found)", line)
+                if g:
+                    (found if g.group(2) == "found" else missing).append((len(found) + len(missing), g.group(1)))
+                k = re.search(r"---- Skipping game '(.*)' since 'onlymissing'", line)
+                if k:
+                    skipped.append(k.group(1))
+                m = re.match(r"#(\d+)/(\d+)", line)
+                if m and progress:
+                    state(done=base + int(m.group(1)), **({"game": g.group(1)} if g else {}))
+                if "request limit has been reached" in line or "Votre quota" in line:
+                    self.quota = True
+
+            self.skyscraper(["-c", cfg, "-p", plat, "-s", "screenscraper", "-i", root,
+                             "--includefrom", inc] + args, on_line)
+            return found, missing, skipped
+
+        def keep(games):
+            """Pictures and details for what was found, from Skyscraper's cache."""
+            inc = os.path.join(tmp, "games.txt")
+            with open(inc, "w") as f:
+                f.writelines(os.path.join(root, g) + "\n" for g in games)
+            gl_dir, media_dir = os.path.join(tmp, "gamelist"), os.path.join(tmp, "media")
+            self.skyscraper(["-c", cfg, "-p", plat, "-i", root, "-g", gl_dir, "-o", media_dir,
+                             "--includefrom", inc, "--flags", SKY_FLAGS], lambda l: None)
+            got = move_media(system, media_dir)
+            save_found(system, os.path.join(gl_dir, "gamelist.xml"))
+            return got
 
         # onlymissing: games already looked up before (in Skyscraper's cache) aren't
         # asked for again; their art comes from the cache below. Skyscraper saves its
         # cache only when a run ends normally, hence small batches.
-        self.skyscraper(["-c", cfg, "-p", plat, "-s", "screenscraper", "-i", root,
-                         "--includefrom", inc, "--flags", SKY_FLAGS + ",onlymissing"], on_gather)
+        found, missing, skipped = gather(batch, ["--flags", SKY_FLAGS + ",onlymissing"], True)
         if self.stopping:
-            shutil.rmtree(tmp, ignore_errors=True)
             return set(), False
-        # Pictures and details for what was found, from Skyscraper's cache
-        gl_dir, media_dir = os.path.join(tmp, "gamelist"), os.path.join(tmp, "media")
-        self.skyscraper(["-c", cfg, "-p", plat, "-i", root, "-g", gl_dir, "-o", media_dir,
-                         "--includefrom", inc, "--flags", SKY_FLAGS], lambda l: None)
-        got = move_media(system, media_dir)
-        save_found(system, os.path.join(gl_dir, "gamelist.xml"))
-        shutil.rmtree(tmp, ignore_errors=True)
+        got = keep(batch)
+
+        # Skipped, but there's no picture in the cache either: fetched afresh
+        again = [g for g in batch if stem(g) in skipped and not has_art(system, g)]
+        if again and not (self.quota or self.stopping):
+            f2, m2, _ = gather(again, ["--refresh", "--flags", SKY_FLAGS])
+            if self.stopping:
+                return got, False
+            n = len(found) + len(missing)
+            found += [(n + i, g) for i, g in f2]
+            missing += [(n + i, g) for i, g in m2]
+            got |= keep(again)
+
+        # Not found: is it the games, or ScreenScraper? Only games asked for before the
+        # last one it did find are sure if it has trouble now.
+        if missing and not (self.quota or self.stopping) and not self.answers(cfg, tmp):
+            if not (self.quota or self.stopping):
+                self.trouble = True
+        if self.stopping:
+            return got, False
+        if self.trouble or self.quota:
+            last = max((i for i, _ in found), default=-1)
+            missing = [(i, g) for i, g in missing if i < last]
+
+        # From a numbered ROM set: once more without the number
+        elif missing and numbered_set(system):
+            names = {g for _, g in missing if NUMBERED.match(g)}
+            new = add_aliases(sorted(names))
+            again = [g for g in batch if stem(g) in new]
+            if again:
+                f3, _, _ = gather(again, ["--flags", SKY_FLAGS])
+                if self.stopping:
+                    return got, False
+                got |= keep(again)
+                hit = {g for _, g in f3}
+                found += f3
+                missing = [(i, g) for i, g in missing if g not in hit
+                           and not (self.quota and g in new)]
+
         # Games ScreenScraper answered for that still have no art (unknown to it, or
         # known but without pictures): don't ask again for a while. Games it never
         # got to (network trouble, the daily limit) are asked again next time.
+        answered = {g for _, g in found + missing}
         nf = read_json(NOTFOUND, {})
         for g in batch:
-            if os.path.splitext(os.path.basename(g))[0] in answered and not has_art(system, g):
+            if stem(g) in answered and not has_art(system, g):
                 nf[f"{system}/{g}"] = time.time()
         write_json(NOTFOUND, nf)
-        return got, not (self.quota or self.stopping)
+        return got, not (self.quota or self.stopping or self.trouble)
 
     def run(self):
         os.makedirs(DATA, exist_ok=True)
@@ -535,9 +663,9 @@ class Runner:
         state(state="scraping", done=0, total=total, found=0, system="", game="",
               message="", started=time.time(), quota_day="", stopped_day="")
         done = found = 0
-        self.quota = False
+        self.quota = self.trouble = False
         for system, plat, games in work:
-            if self.stopping or self.quota:
+            if self.stopping or self.quota or self.trouble:
                 break
             label = names.get(system, system)
             state(system=label, game="")
@@ -546,7 +674,7 @@ class Runner:
             # In batches, so the art is saved as it goes: stopping (or a log-out)
             # loses at most one batch, and the next run carries on from there.
             for i in range(0, len(games), BATCH):
-                if self.stopping or self.quota:
+                if self.stopping or self.quota or self.trouble:
                     finished = False
                     break
                 batch = games[i:i + BATCH]
@@ -570,6 +698,9 @@ class Runner:
         if self.quota:
             state(state="quota", quota_day=paris_day(), done=done, found=found,
                   message="ScreenScraper's daily limit is reached. Scraping carries on tomorrow by itself.")
+        elif self.trouble:
+            state(state="stopped", done=done, found=found,
+                  message="ScreenScraper isn't answering properly right now. Scraping carries on later by itself.")
         elif self.stopping:
             try:
                 by_user = open(CONTROL).read().strip() == "stop"
