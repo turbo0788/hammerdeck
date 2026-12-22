@@ -1,18 +1,58 @@
 #!/bin/bash
-# HammerDeck DS (Anbernic RG DS): HammerDeck's picture as Batocera's boot logo.
+# HammerDeck DS (Anbernic RG DS): HammerDeck's pictures in place of Batocera's, and a
+# start-up without the black gap.
 #
-# Batocera runs /boot/boot-custom.sh first thing at start-up (S00bootcustom), before
-# it draws its logo (S03system-splash, from /usr/share/batocera/splash/boot-logo.png).
-# The system is a read-only image with a RAM layer on top, so the copy below lasts
+# Batocera runs /boot/boot-custom.sh first thing at start-up (S00bootcustom). The
+# system is a read-only image with a RAM layer on top, so what this changes lasts
 # until the next restart and is redone every boot; Batocera updates keep this file.
-# On the RG DS the logo stays on the top screen while the start-up video plays on
-# the bottom one.
 #
 # Installed by rg-ds/install-to-card in the HammerDeck repo. A boot-custom.sh that
 # was already on the card is kept as boot-custom.sh.before-hammerdeck-ds and still runs.
 
-if [ "$1" = "start" ] && [ -f /boot/hammerdeck/boot-logo.png ]; then
-    cp -f /boot/hammerdeck/boot-logo.png /usr/share/batocera/splash/boot-logo.png 2>/dev/null
+if [ "$1" = "start" ]; then
+    if [ -f /boot/hammerdeck/boot-logo.png ]; then
+        # The boot logo (S03system-splash, drawn on the top screen while the start-up
+        # video plays on the bottom one) and the menu's loading screen (the progress
+        # bar while the games load, also shown when the menu restarts or shuts down).
+        cp -f /boot/hammerdeck/boot-logo.png /usr/share/batocera/splash/boot-logo.png 2>/dev/null
+        cp -f /boot/hammerdeck/boot-logo.png /usr/share/emulationstation/resources/logo.png 2>/dev/null
+    fi
+
+    # The black gap: the start-up video plays on the bottom screen (DSI-1), which is
+    # switched off when it ends and back on once labwc runs. Batocera waits only 2 s
+    # for it to come back; on the RG DS it takes longer, so the menu started with the
+    # top screen alone, then Batocera saw the bottom screen arrive, closed the menu and
+    # started it again on both: a black screen and a second load of every game list.
+    # labwc's autostart runs /usr/share/labwc/autostart_<model> before it starts the
+    # menu; this one waits for the bottom screen (up to 8 s more), so the menu starts
+    # once, on both screens.
+    model=$(batocera-model 2>/dev/null)
+    case "${model}" in
+        Anbernic_RG_DS*)
+            quirk="/usr/share/labwc/autostart_${model}"
+            if [ ! -e "${quirk}" ] && cat > "${quirk}" 2>/dev/null <<'EOF'
+#!/bin/bash
+# Written at start-up by HammerDeck's /boot/boot-custom.sh: wait for the bottom screen.
+output=$(batocera-settings-get-master splash.screen.output) || exit 0
+[ -n "${output}" ] || exit 0
+for i in $(seq 80); do
+    wlr-randr 2>/dev/null | grep -q "^${output} " && exit 0
+    # ask again every 2 s, in case the first request was missed
+    if [ $((i % 20)) -eq 0 ]; then
+        for status in /sys/class/drm/card*-"${output}"/status; do
+            [ -w "${status}" ] && echo detect > "${status}"
+        done
+    fi
+    sleep 0.1
+done
+echo "HammerDeck: ${output} did not come back in 8 s" >> /userdata/system/logs/display.log
+exit 0
+EOF
+            then
+                chmod 755 "${quirk}"
+            fi
+            ;;
+    esac
 fi
 
 if [ -f /boot/boot-custom.sh.before-hammerdeck-ds ]; then

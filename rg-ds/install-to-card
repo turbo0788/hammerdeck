@@ -136,8 +136,8 @@ PY
 else
     echo "Godmode not built here: skipped (setup/batocera-build.sh in the godmode repo)"
 fi
-# Boot logo on the top screen: boot-custom.sh on the BATOCERA (boot) partition puts
-# HammerDeck's picture in place of Batocera's logo before it's drawn
+# Boot logo, loading screen and the wait for the bottom screen: boot-custom.sh on the
+# BATOCERA (boot) partition (see boot/boot-custom.sh)
 BOOT="${2:-$(findmnt -rn -S LABEL=BATOCERA -o TARGET | head -1 || true)}"
 if [[ -n "$BOOT" && -d "$BOOT/boot" ]]; then
     if [[ -f "$BOOT/boot-custom.sh" ]] && ! grep -q "HammerDeck DS" "$BOOT/boot-custom.sh" \
