@@ -19,14 +19,15 @@ sharp if the RG DS is plugged into a TV):
   art/panel-basic.png   one wide panel (game list with no pictures)
   art/menu-frame.png    the menus' frame (nine-patch)
   logos/*.png           the systems' names in the HammerDeck metal lettering
-  fonts/                Chakra Petch (Open Font License), the wallpaper's font
+  fonts/                Rajdhani (Open Font License), the HammerDeck OS lettering
 and rg-ds/splash/hammerdeck.mp4 / .png, the start-up video and picture (640x480),
 and rg-ds/boot/hammerdeck/boot-logo.png, the boot logo (see rg-ds/boot/boot-custom.sh).
 
 The theme's XML is written by hand. Needs numpy, Pillow and opencv-python (the
-branding venv), ffmpeg, and Chakra Petch Regular, SemiBold and Bold plus OFL.txt
-from github.com/google/fonts (ofl/chakrapetch) in HD_FONTS
-(default ~/.cache/hammerdeck-branding/fonts). Run from anywhere:
+branding venv), ffmpeg, and Chakra Petch Bold (the HammerDeck lettering in the
+artwork) from github.com/google/fonts (ofl/chakrapetch) in HD_FONTS
+(default ~/.cache/hammerdeck-branding/fonts). The theme's text font, Rajdhani, comes
+from system_files/usr/share/fonts/hammerdeck. Run from anywhere:
     python3 branding/make_rgds_theme.py
 """
 import os
@@ -196,9 +197,11 @@ def logos():
 def fonts():
     d = os.path.join(THEME, "fonts")
     os.makedirs(d, exist_ok=True)
-    for f in ("ChakraPetch-Regular.ttf", "ChakraPetch-SemiBold.ttf", "ChakraPetch-Bold.ttf", "OFL.txt"):
-        shutil.copyfile(os.path.join(FONTS, f), os.path.join(d, f))
-    print("fonts: Chakra Petch")
+    src = os.path.join(ROOT, "system_files", "usr", "share", "fonts", "hammerdeck")
+    for f in ("Rajdhani-Medium.ttf", "Rajdhani-SemiBold.ttf", "Rajdhani-Bold.ttf"):
+        shutil.copyfile(os.path.join(src, f), os.path.join(d, f))
+    shutil.copyfile(os.path.join(src, "OFL-Rajdhani.txt"), os.path.join(d, "OFL.txt"))
+    print("fonts: Rajdhani")
 
 
 def splash():

@@ -37,7 +37,7 @@ Batocera hides systems with no games, so the carousel shows only what's on the c
 **Artwork:** `python3 branding/make_rgds_theme.py` draws it all (backgrounds, panels,
 logos, fonts, start-up video) from `branding/source/hammerdeck-intro.mp4` and the
 wallpaper's lettering (`branding/forge.py`). The theme's XML is written by hand.
-Font: Chakra Petch (Open Font License).
+Font: Rajdhani, the HammerDeck OS lettering (Open Font License); the HammerDeck lettering in the artwork is Chakra Petch.
 
 **Limit:** Batocera's menu uses only the top screen; the bottom one stays dark until a
 game starts. Showing something there while browsing would take changes to Batocera's

@@ -19,7 +19,7 @@ import org.kde.plasma.private.sessions as Sessions
 PlasmoidItem {
     id: root
 
-    readonly property color red: "#ff2a2a"
+    readonly property color red: "#ff3b2f"
     property Item button: null
     // pinned at first; apps that aren't installed are left out
     readonly property var defaultPins: [
@@ -209,8 +209,7 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     Layout.topMargin: Kirigami.Units.smallSpacing
                     visible: content.page !== "search"
-                    Kirigami.Heading {
-                        level: 4
+                    HdHeading {
                         text: content.page === "apps" ? i18n("All apps") : i18n("Pinned")
                         Layout.fillWidth: true
                     }
@@ -250,7 +249,7 @@ PlasmoidItem {
                 RowLayout {
                     Layout.fillWidth: true
                     visible: content.page === "home"
-                    Kirigami.Heading { level: 4; text: i18n("Recommended"); Layout.fillWidth: true }
+                    HdHeading { text: i18n("Recommended"); Layout.fillWidth: true }
                 }
 
                 // recent games, apps and files: two columns
@@ -294,7 +293,8 @@ PlasmoidItem {
                         required property string section
                         text: section.toUpperCase()
                         color: root.red
-                        font.bold: true
+                        font.family: "Rajdhani"
+                        font.weight: Font.Bold
                         leftPadding: Kirigami.Units.largeSpacing
                         topPadding: Kirigami.Units.smallSpacing
                     }

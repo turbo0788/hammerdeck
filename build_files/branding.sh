@@ -306,6 +306,16 @@ $KC set /etc/xdg/kdeglobals Icons Theme HammerDeck
 $KC set /etc/xdg/kdeglobals Sounds Theme hammerdeck
 $KC set /etc/xdg/kdeglobals "Desktop Entry" DefaultProfile HammerDeck.profile
 $KC colors /etc/xdg/kdeglobals /usr/share/color-schemes/HammerDeck.colors
+# Fonts: Rajdhani (Open Font License, /usr/share/fonts/hammerdeck), the HammerDeck OS
+# lettering. It draws about 10% smaller than Noto Sans, hence 12 pt. Fixed-width text
+# (terminal, code) keeps its font. A user who picked their own font keeps it.
+fc-cache -f /usr/share/fonts/hammerdeck >/dev/null 2>&1 || true
+HD_FONT="Rajdhani,12,-1,5,500,0,0,0,0,0,0,0,0,0,0,1"
+$KC set /etc/xdg/kdeglobals General font "$HD_FONT"
+$KC set /etc/xdg/kdeglobals General menuFont "$HD_FONT"
+$KC set /etc/xdg/kdeglobals General toolBarFont "$HD_FONT"
+$KC set /etc/xdg/kdeglobals General smallestReadableFont "Rajdhani,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1"
+$KC set /etc/xdg/kdeglobals WM activeFont "Rajdhani,12,-1,5,700,0,0,0,0,0,0,0,0,0,0,1"
 $KC set /etc/xdg/konsolerc "Desktop Entry" DefaultProfile HammerDeck.profile
 $KC set /etc/xdg/plasmarc Theme name hammerdeck
 $KC set /etc/xdg/kwinrc org.kde.kdecoration2 library org.kde.breeze

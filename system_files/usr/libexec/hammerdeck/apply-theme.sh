@@ -54,6 +54,21 @@ if [[ ! -f "$DIR/theme-v3" ]]; then
     touch "$DIR/theme-v3"
 fi
 
+# Step 4 (added later): the Rajdhani font (set for KDE in /etc/xdg/kdeglobals). GTK
+# apps keep their own copy of the font, so pass it on once, but only to users who
+# never picked a font of their own and still have the old default.
+if [[ ! -f "$DIR/theme-v4" ]]; then
+    if ! grep -qE '^font=' "$HOME/.config/kdeglobals" 2>/dev/null; then
+        for ini in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
+            [[ -f "$ini" ]] || continue
+            grep -qE '^gtk-font-name=Noto Sans, *1[01]$' "$ini" \
+                && sed -i 's/^gtk-font-name=.*/gtk-font-name=Rajdhani, Medium 12/' "$ini"
+        done
+    fi
+    mkdir -p "$DIR"
+    touch "$DIR/theme-v4"
+fi
+
 # The HammerDeck dock (floating, centered, start menu, CPU/GPU readout): once per
 # user, in the background (it waits for the desktop to be up). New users already
 # have it; their own layout changes afterwards are never touched.

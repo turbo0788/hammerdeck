@@ -19,7 +19,7 @@ PlasmoidItem {
     readonly property bool hidden: Plasmoid.configuration.hidden
     readonly property bool showTemps: Plasmoid.configuration.showTemps
     readonly property bool showUsage: Plasmoid.configuration.showUsage || !Plasmoid.configuration.showTemps
-    readonly property color red: "#ff2a2a"
+    readonly property color red: "#ff3b2f"
     readonly property int rate: 2000
 
     preferredRepresentation: fullRepresentation
@@ -157,8 +157,9 @@ PlasmoidItem {
                     PlasmaComponents3.Label {
                         text: modelData
                         color: root.red
-                        font.bold: true
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize * 0.9
+                        font.family: "Rajdhani"
+                        font.weight: Font.Bold
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                         font.letterSpacing: 1
                     }
                     PlasmaComponents3.Label {

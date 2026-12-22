@@ -8,18 +8,18 @@
     Artwork: branding/make_rgds_theme.py in the HammerDeck repo. This XML is
     written by hand. A system without a HammerDeck logo uses Batocera's own
     (es-theme-carbon, read at run time, not copied here).
-    Font: Chakra Petch, Open Font License (fonts/OFL.txt).
+    Font: Rajdhani, the HammerDeck OS lettering, Open Font License (fonts/OFL.txt).
 -->
 <theme defaultView="detailed">
     <formatVersion>7</formatVersion>
     <variables>
-        <red>FF2A2A</red>
+        <red>FF3B2F</red>
         <redDim>B01818</redDim>
         <textLight>F2EDED</textLight>
         <textDim>A89A9A</textDim>
-        <fontRegular>./fonts/ChakraPetch-Regular.ttf</fontRegular>
-        <fontSemiBold>./fonts/ChakraPetch-SemiBold.ttf</fontSemiBold>
-        <fontBold>./fonts/ChakraPetch-Bold.ttf</fontBold>
+        <fontRegular>./fonts/Rajdhani-Medium.ttf</fontRegular>
+        <fontSemiBold>./fonts/Rajdhani-SemiBold.ttf</fontSemiBold>
+        <fontBold>./fonts/Rajdhani-Bold.ttf</fontBold>
         <carbon>/usr/share/emulationstation/themes/es-theme-carbon</carbon>
     </variables>
 
@@ -34,7 +34,7 @@
             <color>0B0909F2</color>
             <path>./art/menu-frame.png</path>
             <cornerSize>28 28</cornerSize>
-            <scrollbarColor>FF2A2A80</scrollbarColor>
+            <scrollbarColor>FF3B2F80</scrollbarColor>
             <scrollbarSize>0.004</scrollbarSize>
             <scrollbarAlignment>innerright</scrollbarAlignment>
         </menuBackground>
@@ -46,7 +46,7 @@
         </menuText>
         <menuText name="menutext">
             <color>${textLight}</color>
-            <separatorColor>FF2A2A20</separatorColor>
+            <separatorColor>FF3B2F20</separatorColor>
             <selectorColor>${redDim}</selectorColor>
             <selectorColorEnd>3A0808</selectorColorEnd>
             <selectorGradientType>horizontal</selectorGradientType>
@@ -61,7 +61,7 @@
             <lineSpacing>2</lineSpacing>
         </menuGroup>
         <menuGrid name="menugrid">
-            <separatorColor>FF2A2A18</separatorColor>
+            <separatorColor>FF3B2F18</separatorColor>
         </menuGrid>
     </view>
 

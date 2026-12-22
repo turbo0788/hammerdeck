@@ -6,15 +6,19 @@ import textwrap
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 WALLPAPER = "/usr/share/wallpapers/HammerDeck/contents/images/3840x2160.png"
-FONT = "/usr/share/fonts/google-noto/NotoSans-CondensedBlack.ttf"
+# Rajdhani Bold, the HammerDeck OS lettering; Noto Sans Condensed Black if it's missing
+FONTS = ("/usr/share/fonts/hammerdeck/Rajdhani-Bold.ttf",
+         "/usr/share/fonts/google-noto/NotoSans-CondensedBlack.ttf")
 RED = (230, 30, 40)
 
 
 def font(size):
-    try:
-        return ImageFont.truetype(FONT, size)
-    except OSError:
-        return ImageFont.load_default()
+    for path in FONTS:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            pass
+    return ImageFont.load_default()
 
 
 def background(w, h, wallpaper=WALLPAPER):

@@ -476,9 +476,10 @@ def run_ui(start=None):
     from gi.repository import Gdk, GLib, Gtk
 
     CSS = b"""
-    window, .root { background: #000000; }
-    .title { color: #ff2a2a; font-weight: 800; letter-spacing: 6px;
-             text-shadow: 0 0 18px rgba(255,42,42,0.75); }
+    window, .root { background: #000000;
+                    font-family: "Rajdhani", "Orbitron", "Noto Sans", sans-serif; font-weight: 500; }
+    .title { color: #ff3b2f; font-weight: 700; letter-spacing: 0.14em;
+             text-shadow: 0 0 12px rgba(255,59,47,0.45); }
     .sub { color: #a89c9a; }
     .row { padding: 14px 28px; border-radius: 14px; border: 2px solid transparent; }
     .row.sel { border-color: #ff2a2a; background: rgba(255,42,42,0.10);

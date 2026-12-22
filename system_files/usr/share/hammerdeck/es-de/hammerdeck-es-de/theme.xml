@@ -3,20 +3,21 @@
     True black and red neon, like the HammerDeck boot screen.
 
     Artwork and sounds: branding/make_esde_theme.py in the HammerDeck repo.
-    System logos, console pictures, system facts and the Exo 2 font are read at run
+    System logos, console pictures and system facts are read at run
     time from ES-DE's own Slate theme inside RetroDECK (not copied here). A system
     with no logo there shows its name instead; systems/<theme>.xml can override any
     of it for one system (HammerDeck's own system does).
+    Font: Rajdhani (fonts/, Open Font License), the HammerDeck OS lettering.
 -->
 <theme>
     <variables>
-        <regularFont>/app/retrodeck/components/es-de/share/es-de/themes/slate-es-de/core/fonts/Exo2-RegularCondensed.otf</regularFont>
-        <semiBoldFont>/app/retrodeck/components/es-de/share/es-de/themes/slate-es-de/core/fonts/Exo2-SemiBoldCondensed.otf</semiBoldFont>
-        <boldFont>/app/retrodeck/components/es-de/share/es-de/themes/slate-es-de/core/fonts/Exo2-BoldCondensed.otf</boldFont>
+        <regularFont>./fonts/Rajdhani-Medium.ttf</regularFont>
+        <semiBoldFont>./fonts/Rajdhani-SemiBold.ttf</semiBoldFont>
+        <boldFont>./fonts/Rajdhani-Bold.ttf</boldFont>
         <systemLogo>/app/retrodeck/components/es-de/share/es-de/themes/slate-es-de/${system.theme}/images/logo.svg</systemLogo>
         <systemPicture>/app/retrodeck/components/es-de/share/es-de/themes/slate-es-de/${system.theme}/images/consolegame.svg</systemPicture>
 
-        <neon>FF2A2A</neon>
+        <neon>FF3B2F</neon>
         <neonSoft>FF5A4A</neonSoft>
         <ember>FF8A3D</ember>
         <textLight>ECE4E2</textLight>
