@@ -26,6 +26,27 @@ if [ "$1" = "start" ]; then
     # labwc's autostart runs /usr/share/labwc/autostart_<model> before it starts the
     # menu; this one waits for the bottom screen (up to 8 s more), so the menu starts
     # once, on both screens.
+    # Start-up timer: seconds since the kernel started, at each step, in
+    # /userdata/system/logs/hammerdeck-boot-times.log (with the kernel's own log next
+    # to it), so a slow start can be looked at on the PC afterwards. The time before
+    # the kernel (the RG DS's boot loader) isn't counted.
+    (
+        t() { echo "$(cut -d' ' -f1 /proc/uptime)  $1" >> /var/run/hammerdeck-boot-times; }
+        t "boot-custom.sh (first start-up step)"
+        for i in $(seq 1200); do
+            [ -n "${lab}" ] || { pidof labwc >/dev/null && lab=1 && t "labwc (the screen manager) started"; }
+            [ -n "${es}" ] || { pidof emulationstation >/dev/null && es=1 && t "menu (EmulationStation) started loading"; }
+            if [ -e /tmp/emulationstation.ready ] || curl -s -m 1 -o /dev/null http://localhost:1234/isIdle 2>/dev/null; then
+                t "menu ready"
+                break
+            fi
+            sleep 0.1
+        done
+        mkdir -p /userdata/system/logs
+        { date; cat /var/run/hammerdeck-boot-times; } > /userdata/system/logs/hammerdeck-boot-times.log 2>/dev/null
+        dmesg > /userdata/system/logs/hammerdeck-dmesg.log 2>/dev/null
+    ) </dev/null >/dev/null 2>&1 &
+
     model=$(batocera-model 2>/dev/null)
     case "${model}" in
         Anbernic_RG_DS*)
