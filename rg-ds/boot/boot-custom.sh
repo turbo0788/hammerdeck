@@ -18,6 +18,19 @@ if [ "$1" = "start" ]; then
         cp -f /boot/hammerdeck/boot-logo.png /usr/share/emulationstation/resources/logo.png 2>/dev/null
     fi
 
+    # Faster start-up: Batocera's storage scan (S11share) went through the RG DS's
+    # built-in Android memory (eMMC) at every start, its boot areas and a dozen Android
+    # partitions, ~9 s, only to mount them where nothing uses them. A copy of its disk
+    # rule in /etc (which udev reads instead of the one in /lib; udev starts at S05,
+    # after this) sends it SD cards only. If Batocera changes the rule, the copy is
+    # just the same as theirs.
+    storage_rule=/lib/udev/rules.d/99-external-storage.rules
+    if [ -f "${storage_rule}" ] && [ ! -e /etc/udev/rules.d/99-external-storage.rules ]; then
+        mkdir -p /etc/udev/rules.d
+        sed -E 's/^(KERNEL=="mmcblk\*",[[:space:]]+SUBSYSTEM=="block",)([[:space:]]+ACTION=="add",)/\1 ATTRS{type}=="SD",\2/' \
+            "${storage_rule}" > /etc/udev/rules.d/99-external-storage.rules 2>/dev/null
+    fi
+
     # Start-up timer: seconds since the kernel started, at each step, in
     # /userdata/system/logs/hammerdeck-boot-times.log (with the kernel's own log next
     # to it), so a slow start can be looked at on the PC afterwards. The time before
