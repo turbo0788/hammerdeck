@@ -203,11 +203,14 @@ def fonts():
 
 def splash():
     """The intro at the RG DS's 640x480 (4:3 middle of the 16:9 video), and one
-    frame of it for boards that show a picture instead of a video."""
+    frame of it for boards that show a picture instead of a video. Cut to its first
+    6 s (the strike and the glow), fading out: Batocera waits for the whole video
+    before it loads the menu."""
     d = os.path.join(OUT, "splash")
     os.makedirs(d, exist_ok=True)
-    vf = "crop=ih*4/3:ih,scale=640:480:flags=lanczos,format=yuv420p"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", VIDEO, "-vf", vf, "-c:v", "libx264",
+    vf = "crop=ih*4/3:ih,scale=640:480:flags=lanczos,fade=t=out:st=5.4:d=0.6,format=yuv420p"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", VIDEO, "-t", "6", "-vf", vf,
+                    "-af", "afade=t=out:st=5.2:d=0.8", "-c:v", "libx264",
                     "-profile:v", "main", "-preset", "slow", "-crf", "20", "-r", "24",
                     "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart",
                     os.path.join(d, "hammerdeck.mp4")], check=True)
