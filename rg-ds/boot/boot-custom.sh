@@ -34,46 +34,22 @@ if [ "$1" = "start" ]; then
     # Start-up timer: seconds since the kernel started, at each step, in
     # /userdata/system/logs/hammerdeck-boot-times.log (with the kernel's own log next
     # to it), so a slow start can be looked at on the PC afterwards. The time before
-    # the kernel (the RG DS's boot loader) isn't counted.
-    # Also every program the start-up runs, with the time it was first seen (checked
-    # every 0.1 s), in hammerdeck-boot-trace.log: it shows which step is slow.
-    (
-        seen=" "
-        end=""
-        for i in $(seq 900); do
-            up=$(cut -d' ' -f1 /proc/uptime)
-            for p in /proc/[0-9]*; do
-                pid=${p#/proc/}
-                case "${seen}" in *" ${pid} "*) continue ;; esac
-                seen="${seen}${pid} "
-                cmd=$(tr '\0' ' ' < "${p}/cmdline" 2>/dev/null | cut -c1-120)
-                [ -n "${cmd}" ] && echo "${up}  ${cmd}"
-            done >> /var/run/hammerdeck-boot-trace
-            if [ -e /var/run/hammerdeck-boot-done ]; then
-                [ -n "${end}" ] || end=$((i + 30))
-                [ "${i}" -ge "${end}" ] && break
-            fi
-            sleep 0.1
-        done
-        mkdir -p /userdata/system/logs
-        cp /var/run/hammerdeck-boot-trace /userdata/system/logs/hammerdeck-boot-trace.log 2>/dev/null
-    ) </dev/null >/dev/null 2>&1 &
+    # the kernel (the RG DS's boot loader) isn't counted. Checked every 0.5 s.
     (
         t() { echo "$(cut -d' ' -f1 /proc/uptime)  $1" >> /var/run/hammerdeck-boot-times; }
         t "boot-custom.sh (first start-up step)"
-        for i in $(seq 1200); do
+        for i in $(seq 240); do
             [ -n "${lab}" ] || { pidof labwc >/dev/null && lab=1 && t "labwc (the screen manager) started"; }
             [ -n "${es}" ] || { pidof emulationstation >/dev/null && es=1 && t "menu (EmulationStation) started loading"; }
             if [ -e /tmp/emulationstation.ready ] || curl -s -m 1 -o /dev/null http://localhost:1234/isIdle 2>/dev/null; then
                 t "menu ready"
                 break
             fi
-            sleep 0.1
+            sleep 0.5
         done
         mkdir -p /userdata/system/logs
         { date; cat /var/run/hammerdeck-boot-times; } > /userdata/system/logs/hammerdeck-boot-times.log 2>/dev/null
         dmesg > /userdata/system/logs/hammerdeck-dmesg.log 2>/dev/null
-        touch /var/run/hammerdeck-boot-done
     ) </dev/null >/dev/null 2>&1 &
 
     # The black gap: the start-up video plays on the bottom screen (DSI-1), which is
