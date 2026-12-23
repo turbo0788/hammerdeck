@@ -15,7 +15,9 @@ Options (only where the console's emulator supports them):
   picture    Original (as the console showed it), Stretch to fill, or Widescreen:
              a real 16:9 hack where the emulator has one (N64, PS1, Dreamcast, PS2,
              GameCube/Wii, Genesis), which shows more of the game world. Hacks vary
-             per game: some show glitches at the edges.
+             per game: some show glitches at the edges. On the DS it puts the two
+             screens side by side instead.
+  detail     HD: 3D games drawn at about 1080 lines instead of the console's own size
   borders    decorative borders beside 4:3 games (RetroDECK's Pegasus set)
   look       Sharp pixels, Smooth, or CRT (scanlines; the crt-easymode shader)
   rewind     hold a button to rewind (RetroArch's rewind)
@@ -52,10 +54,12 @@ STATE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".c
 PICTURE = [("original", "Original"), ("stretch", "Stretch to fill"), ("widescreen", "Widescreen")]
 LOOK = [("sharp", "Sharp pixels"), ("smooth", "Smooth"), ("crt", "CRT scanlines")]
 ONOFF = [("off", "Off"), ("on", "On")]
-LABELS = {"picture": "Picture", "borders": "Borders", "look": "Look", "rewind": "Rewind",
+DETAIL = [("original", "Original"), ("hd", "HD")]
+LABELS = {"picture": "Picture", "detail": "Detail", "borders": "Borders", "look": "Look", "rewind": "Rewind",
           "autosave": "Resume where you left off", "swap": "Swap A/B buttons"}
 HELP = {
     "picture": "Widescreen shows more of the game world on a 16:9 screen; some games glitch at the edges.",
+    "detail": "HD draws 3D games much sharper. Choose Original if a game runs slowly or looks wrong.",
     "borders": "Decorative art beside the picture instead of black bars. Only with the Original picture.",
     "look": "CRT adds scanlines like an old TV.",
     "rewind": "Hold the rewind button (RetroArch hotkey) to go back a few seconds.",
@@ -84,32 +88,49 @@ SWAP2 = {"input_player1_a_btn": "0", "input_player1_b_btn": "8"}
 
 # id, name, ROM folders, RetroArch core folders, options, extras
 CONSOLES = [
-    dict(id="nes", name="NES", dirs=["nes"], cores=["Mesen"],
+    dict(id="nes", name="NES", dirs=["nes", "fds"], cores=["Mesen"],
          opts=["picture", "look", "rewind", "autosave", "swap"], swap=SWAP2),
-    dict(id="snes", name="Super Nintendo", dirs=["snes"], cores=["Snes9x"],
+    dict(id="snes", name="Super Nintendo", dirs=["snes", "satellaview"], cores=["Snes9x"],
          opts=["picture", "borders", "look", "rewind", "autosave", "swap"], swap=SWAP4),
     dict(id="n64", name="Nintendo 64", dirs=["n64"], cores=["Mupen64Plus-Next"],
-         opts=["picture", "borders", "look", "autosave", "swap"], swap=SWAP4,
-         wide={"mupen64plus-aspect": ("16:9 adjusted", "4:3")}),
+         opts=["picture", "detail", "borders", "look", "autosave", "swap"], swap=SWAP4,
+         wide={"mupen64plus-aspect": ("16:9 adjusted", "4:3")},
+         hd={"mupen64plus-43screensize": ("1440x1080", "640x480"),
+             "mupen64plus-169screensize": ("1920x1080", "960x540")}),
     dict(id="gb", name="Game Boy / Color", dirs=["gb", "gbc"], cores=["Gambatte"],
-         opts=["look", "rewind", "autosave", "swap"], swap=SWAP2),
+         opts=["picture", "look", "rewind", "autosave", "swap"], swap=SWAP2),
     dict(id="gba", name="Game Boy Advance", dirs=["gba"], cores=["mGBA"],
-         opts=["look", "rewind", "autosave", "swap"], swap=SWAP4),
+         opts=["picture", "look", "rewind", "autosave", "swap"], swap=SWAP4),
+    dict(id="nds", name="Nintendo DS", dirs=["nds"], cores=["DeSmuME"],
+         opts=["picture", "detail", "look", "autosave"], pictures=["original", "widescreen"],
+         wide={"desmume_screens_layout": ("left/right", "top/bottom")},
+         hd={"desmume_internal_resolution": ("768x576", "256x192")}),
     dict(id="genesis", name="Genesis / Mega Drive", dirs=["genesis", "megadrive"],
          cores=["Genesis Plus GX", "Genesis Plus GX Wide"],
          opts=["picture", "borders", "look", "rewind", "autosave"], wide_core=True),
     dict(id="mastersystem", name="Master System", dirs=["mastersystem"], cores=["Genesis Plus GX"],
          opts=["picture", "borders", "look", "rewind", "autosave"]),
     dict(id="psx", name="PlayStation", dirs=["psx"], cores=["SwanStation"],
-         opts=["picture", "borders", "look", "autosave"],
+         opts=["picture", "detail", "borders", "look", "autosave"],
+         hd={"swanstation_GPU_ResolutionScale": ("4", "1")},
          wide={"swanstation_GPU_WidescreenHack": ("true", "false"),
                "swanstation_Display_AspectRatio": ("16:9", "Auto")}),
     dict(id="dreamcast", name="Dreamcast", dirs=["dreamcast"], cores=["Flycast"],
-         opts=["picture", "look", "autosave"], pictures=["original", "widescreen"],
+         opts=["picture", "detail", "look", "autosave"], pictures=["original", "widescreen"],
+         hd={"reicast_internal_resolution": ("1440x1080", "640x480")},
          wide={"reicast_widescreen_hack": ("enabled", "disabled"),
                "reicast_widescreen_cheats": ("enabled", "disabled")}),
-    dict(id="ps2", name="PlayStation 2", dirs=["ps2"], cores=[], opts=["picture"], kind="pcsx2"),
+    dict(id="ps2", name="PlayStation 2", dirs=["ps2"], cores=[], opts=["picture", "detail"], kind="pcsx2"),
     dict(id="gc", name="GameCube / Wii", dirs=["gc", "wii"], cores=[], opts=["picture"], kind="dolphin"),
+    dict(id="arcade", name="Arcade", dirs=["arcade", "mame", "cps1", "cps2", "cps3", "fbneo", "neogeo"],
+         cores=["MAME", "FinalBurn Neo"], opts=["picture", "look", "rewind"]),
+    dict(id="pcengine", name="PC Engine", dirs=["pcengine", "tg16"], cores=["Beetle PCE"],
+         opts=["picture", "look", "rewind", "autosave"]),
+    dict(id="saturn", name="Saturn", dirs=["saturn"], cores=["Beetle Saturn"],
+         opts=["picture", "look", "autosave"]),
+    dict(id="msx2", name="MSX2", dirs=["msx2"], cores=["blueMSX"], opts=["picture", "look"]),
+    dict(id="wonderswancolor", name="WonderSwan Color", dirs=["wonderswancolor"],
+         cores=["Beetle WonderSwan"], opts=["picture", "look", "rewind", "autosave"]),
 ]
 BY_ID = {c["id"]: c for c in CONSOLES}
 
@@ -317,6 +338,11 @@ def main_cfg(c, core=None):
 def get(c, opt):
     kind = c.get("kind", "retroarch")
     st = load_state()
+    if kind == "pcsx2" and opt == "detail":
+        try:
+            return "hd" if float(ini_get(PCSX2_INI, "EmuCore/GS", "upscale_multiplier") or 1) >= 2 else "original"
+        except ValueError:
+            return "original"
     if kind == "pcsx2":
         wide = ini_get(PCSX2_INI, "EmuCore", "EnableWideScreenPatches") == "true"
         ar = ini_get(PCSX2_INI, "EmuCore/GS", "AspectRatio") or ""
@@ -325,6 +351,9 @@ def get(c, opt):
         hack = (ini_get(DOLPHIN_GFX, "Settings", "wideScreenHack") or "").lower() == "true"
         ar = ini_get(DOLPHIN_GFX, "Settings", "AspectRatio") or "0"
         return "widescreen" if hack and ar == "1" else "stretch" if ar == "3" else "original"
+    if opt == "detail":
+        k, (on, _) = next(iter(c["hd"].items()))
+        return "hd" if read_cfg(CORE_OPTS).get(k) == on else "original"
     cfg = read_cfg(main_cfg(c))
     if opt == "picture":
         if c.get("wide_core"):
@@ -358,6 +387,8 @@ def choices(c, opt):
                                         if c.get("wide") or c.get("wide_core") or c.get("kind")
                                         else ["original", "stretch"])
         return [p for p in PICTURE if p[0] in allowed]
+    if opt == "detail":
+        return DETAIL
     if opt == "look":
         return LOOK if crt_shader() else LOOK[:2]
     return ONOFF
@@ -374,6 +405,9 @@ def set_(c, opt, val):
     kind = c.get("kind", "retroarch")
     if opt not in c["opts"] or val not in [k for k, _ in choices(c, opt)]:
         raise ValueError(f"{c['id']}: no option {opt}={val}")
+    if kind == "pcsx2" and opt == "detail":
+        ini_set(PCSX2_INI, "EmuCore/GS", {"upscale_multiplier": "3" if val == "hd" else "1"})
+        return ""
     if kind == "pcsx2":
         ini_set(PCSX2_INI, "EmuCore", {"EnableWideScreenPatches": "true" if val == "widescreen" else "false"})
         ini_set(PCSX2_INI, "EmuCore/GS", {"AspectRatio": {"widescreen": "16:9", "stretch": "Stretch"}
@@ -382,6 +416,9 @@ def set_(c, opt, val):
     if kind == "dolphin":
         ini_set(DOLPHIN_GFX, "Settings", {"wideScreenHack": "True" if val == "widescreen" else "False",
                                           "AspectRatio": {"widescreen": "1", "stretch": "3"}.get(val, "0")})
+        return ""
+    if opt == "detail":
+        write_cfg(CORE_OPTS, {k: (on if val == "hd" else off) for k, (on, off) in c["hd"].items()})
         return ""
     note = ""
     if opt == "picture":
@@ -602,6 +639,8 @@ def run_ui(start=None):
                 text = HELP.get(opt, "")
                 if opt == "picture" and "widescreen" not in dict(choices(self.console, opt)):
                     text = "Stretch fills the whole screen; it makes the picture wider than the original."
+                if opt == "picture" and self.console["id"] == "nds":
+                    text = "Widescreen puts the two screens side by side, so both are larger."
                 outer.append(self.label(text, "help", 18))
             if self.note:
                 outer.append(self.label(self.note, "note", 20))

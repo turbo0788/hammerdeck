@@ -300,7 +300,8 @@ time a game starts.
 
 | Option | Consoles |
 |---|---|
-| Picture: Original, Stretch, or Widescreen (a real 16:9 hack) | Widescreen: N64, PlayStation, Dreamcast, PS2, GameCube/Wii, Genesis. Stretch: most others |
+| Picture: Original, Stretch, or Widescreen (a real 16:9 hack) | Widescreen: N64, PlayStation, Dreamcast, PS2, GameCube/Wii, Genesis. Nintendo DS (screens side by side). Stretch: most others, arcade included |
+| Detail: Original or HD (about 1080 lines) | N64, PlayStation, Dreamcast, PS2, Nintendo DS |
 | Borders beside 4:3 games | SNES, N64, Genesis, Master System, PlayStation |
 | Look: Sharp pixels, Smooth, CRT scanlines | All RetroArch consoles |
 | Rewind, Resume where you left off | Most RetroArch consoles |
