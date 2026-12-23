@@ -513,8 +513,25 @@ class Runner:
         """Look up a batch of games and put their art in ES-DE.
         Returns (games that got art, False if stopped or out of quota)."""
         tmp = tempfile.mkdtemp(prefix="scrape-", dir=DATA)
+        # Skyscraper can't find a file with two spaces in a row in its name, and gives up
+        # on the whole batch: those are looked up through links with tidy names
+        odd = {" ".join(g.split()): g for g in batch if " ".join(g.split()) != g}
+        rest = [g for g in batch if g not in odd.values()]
+        got, ok = set(), True
         try:
-            return self.scrape_batch_in(tmp, system, plat, root, cfg, batch, base)
+            if rest:
+                got, ok = self.scrape_batch_in(tmp, system, plat, root, cfg, rest, base)
+            if odd and ok:
+                links = os.path.join(tmp, "links")
+                for tidy, g in odd.items():
+                    os.makedirs(os.path.dirname(os.path.join(links, tidy)), exist_ok=True)
+                    try:   # hard links: Skyscraper passes over symbolic ones
+                        os.link(os.path.join(root, g), os.path.join(links, tidy))
+                    except OSError:   # on another disk
+                        shutil.copyfile(os.path.join(root, g), os.path.join(links, tidy))
+                more, ok = self.scrape_batch_in(tmp, system, plat, links, cfg, list(odd), base + len(rest), odd)
+                got |= more
+            return got, ok
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -532,7 +549,11 @@ class Runner:
                         lambda l: hit.append(1) if re.search(r"---- Game '.*' found", l) else None)
         return bool(hit)
 
-    def scrape_batch_in(self, tmp, system, plat, root, cfg, batch, base):
+    def scrape_batch_in(self, tmp, system, plat, root, cfg, batch, base, real={}):
+        """real: a game's name here -> its own name, where that's different."""
+        def art(g):
+            return has_art(system, real.get(g, g))
+
         def stem(g):
             return os.path.splitext(os.path.basename(g))[0]
 
@@ -566,10 +587,29 @@ class Runner:
             with open(inc, "w") as f:
                 f.writelines(os.path.join(root, g) + "\n" for g in games)
             gl_dir, media_dir = os.path.join(tmp, "gamelist"), os.path.join(tmp, "media")
+            for d in (gl_dir, media_dir):
+                shutil.rmtree(d, ignore_errors=True)
             self.skyscraper(["-c", cfg, "-p", plat, "-i", root, "-g", gl_dir, "-o", media_dir,
                              "--includefrom", inc, "--flags", SKY_FLAGS], lambda l: None)
+            gl = os.path.join(gl_dir, "gamelist.xml")
+            if real:
+                own = {os.path.splitext(a)[0]: os.path.splitext(b)[0] for a, b in real.items()}
+                for kind in MEDIA_MAP:
+                    base_dir = os.path.join(media_dir, kind)
+                    for dirpath, _, files in list(os.walk(base_dir)):
+                        for fn in files:
+                            st, ext = os.path.splitext(os.path.relpath(os.path.join(dirpath, fn), base_dir))
+                            if st in own:
+                                os.rename(os.path.join(dirpath, fn), os.path.join(base_dir, own[st] + ext))
+                tops, el = read_gamelist(gl)
+                for g in (el.findall("game") if el is not None else []):
+                    path = g.find("path")
+                    rel = os.path.relpath((path.text or "").strip(), root)
+                    path.text = os.path.join(ROMS, system, real.get(rel, rel))
+                if el is not None:
+                    write_gamelist(gl, tops)
             got = move_media(system, media_dir)
-            save_found(system, os.path.join(gl_dir, "gamelist.xml"))
+            save_found(system, gl)
             return got
 
         # onlymissing: games already looked up before (in Skyscraper's cache) aren't
@@ -581,7 +621,7 @@ class Runner:
         got = keep(batch)
 
         # Skipped, but there's no picture in the cache either: fetched afresh
-        again = [g for g in batch if stem(g) in skipped and not has_art(system, g)]
+        again = [g for g in batch if stem(g) in skipped and not art(g)]
         if again and not (self.quota or self.stopping):
             f2, m2, _ = gather(again, ["--refresh", "--flags", SKY_FLAGS])
             if self.stopping:
@@ -623,8 +663,8 @@ class Runner:
         answered = {g for _, g in found + missing}
         nf = read_json(NOTFOUND, {})
         for g in batch:
-            if stem(g) in answered and not has_art(system, g):
-                nf[f"{system}/{g}"] = time.time()
+            if stem(g) in answered and not art(g):
+                nf[f"{system}/{real.get(g, g)}"] = time.time()
         write_json(NOTFOUND, nf)
         return got, not (self.quota or self.stopping or self.trouble)
 
