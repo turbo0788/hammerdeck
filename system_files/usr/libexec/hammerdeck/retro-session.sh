@@ -38,6 +38,9 @@ fi
 /usr/libexec/hammerdeck/retro-input apply >/dev/null 2>&1 || true
 /usr/libexec/hammerdeck/retro-input watch >/dev/null 2>&1 &
 
+# Hold Select on a game: its edit screen, where Y scrapes it
+/usr/libexec/hammerdeck/retro-edit >/dev/null 2>&1 &
+
 # (not exec'd, so the clock setting can be put back; a stop signal from the
 # session is passed on to RetroDECK)
 flatpak run net.retrodeck.retrodeck &

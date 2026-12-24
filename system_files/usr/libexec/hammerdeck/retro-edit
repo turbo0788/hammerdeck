@@ -1,0 +1,140 @@
+#!/usr/bin/python3
+"""Hold Select on a game in ES-DE to open its edit screen (press Y there to scrape it).
+
+A quick press of Select still opens ES-DE's list options. ES-DE does that as soon as
+Select goes down; when it stays down, this presses the right trigger (last row, "Edit
+this game's metadata") and A on the same controller. Started with ES-DE by
+retro-session.sh and retro-mode, and ends when ES-DE does.
+
+It only acts while a game list is on the screen, never in a game or another menu:
+- ES-DE's event scripts (put in place by es-sync) note in a small file what is showing:
+  "game" (a game was highlighted), "system", or "playing".
+- After any button that can open something, it waits until ES-DE reports a game being
+  highlighted again. Until then holding Select just gives the normal list options.
+
+Controllers ES-DE doesn't read through evdev (PlayStation ones, for example) ignore the
+extra presses, and get the normal list options too.
+"""
+import fcntl
+import os
+import select
+import subprocess
+import sys
+import time
+
+import evdev
+from evdev import ecodes as E
+
+HOLD = 0.6       # seconds
+SETTLE = 0.7     # a highlight reported this soon after a button may be from before it
+VIEW = os.path.expanduser("~/.var/app/net.retrodeck.retrodeck/cache/hammerdeck-view")
+# buttons that only move through the list
+BROWSE = {E.BTN_DPAD_UP, E.BTN_DPAD_DOWN, E.BTN_DPAD_LEFT, E.BTN_DPAD_RIGHT,
+          E.BTN_TL, E.BTN_TR, E.BTN_TL2, E.BTN_TR2, E.BTN_THUMBL, E.BTN_THUMBR}
+
+
+def view():
+    """What ES-DE last reported, and when."""
+    try:
+        with open(VIEW) as f:
+            return f.read().strip(), os.fstat(f.fileno()).st_mtime
+    except OSError:
+        return "", 0
+
+
+def browsing(pressed, button):
+    """Is a game highlighted in a game list, given the last button that opens things?"""
+    what, when = view()
+    if what != "game" or when <= pressed:
+        return False
+    # A and B lead into a game list (from the systems, or out of a folder)
+    return button in (E.BTN_SOUTH, E.BTN_EAST) or when - pressed > SETTLE
+
+
+def esde_running():
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "es-de"],
+                          stdout=subprocess.DEVNULL).returncode == 0
+
+
+def usable(d):
+    caps = d.capabilities()
+    keys = caps.get(E.EV_KEY, [])
+    axes = [a for a, _ in caps.get(E.EV_ABS, [])]
+    return (E.BTN_SOUTH in keys and E.BTN_SELECT in keys and E.ABS_RZ in axes
+            and "Steam Virtual" not in d.name)
+
+
+def open_editor(d):
+    info = d.absinfo(E.ABS_RZ)
+    for kind, code, value, wait in ((E.EV_ABS, E.ABS_RZ, info.max, 0.08),
+                                    (E.EV_ABS, E.ABS_RZ, info.min, 0.15),
+                                    (E.EV_KEY, E.BTN_SOUTH, 1, 0.08),
+                                    (E.EV_KEY, E.BTN_SOUTH, 0, 0)):
+        d.write(kind, code, value)
+        d.syn()
+        time.sleep(wait)
+
+
+def main():
+    lock = open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "hammerdeck-retro-edit"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+    devs = {}
+    start = time.monotonic()
+    seen = False
+    scan = 0
+    pressed, button = 0, None     # the last button that can open something
+    held = None                   # (controller, when Select went down)
+    while True:
+        now = time.monotonic()
+        if now - scan > 3:
+            scan = now
+            up = esde_running()
+            seen = seen or up
+            if not up and (seen or now - start > 180):
+                return
+            for p in evdev.list_devices():
+                if p not in devs:
+                    try:
+                        d = evdev.InputDevice(p)
+                        if usable(d):
+                            devs[p] = d
+                        else:
+                            d.close()
+                    except OSError:
+                        pass
+        if held and now - held[1] >= HOLD:
+            d, held = held[0], None
+            if view()[0] == "game":     # not if a game has started meanwhile
+                try:
+                    open_editor(d)
+                except OSError:
+                    pass
+        wait = max(0, held[1] + HOLD - now) if held else 1
+        ready, _, _ = select.select(list(devs.values()), [], [], wait)
+        for d in ready:
+            try:
+                events = list(d.read())
+            except OSError:
+                devs.pop(d.path, None)
+                held = None
+                continue
+            for ev in events:
+                if ev.type != E.EV_KEY or ev.value == 2:
+                    continue
+                if ev.value == 0:
+                    if ev.code == E.BTN_SELECT:
+                        held = None
+                    continue
+                held = None             # another button: not a plain hold
+                if ev.code in BROWSE:
+                    continue
+                if ev.code == E.BTN_SELECT and browsing(pressed, button):
+                    held = (d, time.monotonic())
+                pressed, button = ev.timestamp(), ev.code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

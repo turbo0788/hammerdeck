@@ -26,6 +26,9 @@ It also keeps the HammerDeck ES-DE theme (/usr/share/hammerdeck/es-de) copied in
 ES-DE's theme folder, and picks it once, the first time; after that the theme set in
 ES-DE's UI Settings is left alone.
 
+And once, when ES-DE has a ScreenScraper account, it points ES-DE's own scraper (the
+one behind "Edit this game's metadata") at ScreenScraper; see scraper_defaults.
+
 Only files this script made (extensions .steam / .nonsteam / .hd) are ever removed.
 """
 import configparser
@@ -418,6 +421,72 @@ def install_theme(home):
     open(marker, "w").close()
 
 
+def scraper_defaults():
+    """ES-DE's own scraper, for a single game (Select in a game list, Edit this game's
+    metadata, Scrape): use the saved ScreenScraper account like the background scraper
+    does, look for USA art first, and fetch the art types that are off by default.
+    Done once; only settings still at ES-DE's defaults change."""
+    marker = os.path.join(STATE, "es-de-scraper-set")
+    if os.path.exists(marker):
+        return
+    try:
+        with open(ES_SETTINGS) as f:
+            text = f.read()
+    except OSError:
+        return  # RetroDECK's first-time setup hasn't run yet
+    if not (setting(text, "string", "ScraperUsernameScreenScraper")
+            and setting(text, "string", "ScraperPasswordScreenScraper")):
+        return  # no account yet: look again next time
+    new = text
+    for kind, name, default, value in (("string", "Scraper", "thegamesdb", "screenscraper"),
+                                       ("bool", "ScraperUseAccountScreenScraper", "false", "true"),
+                                       ("string", "ScraperRegion", "eu", "us"),
+                                       ("string", "ScraperRegion", "wor", "us"),
+                                       ("bool", "ScrapeFanArt", "false", "true"),
+                                       ("bool", "ScrapeTitleScreens", "false", "true")):
+        if setting(new, kind, name) in (None, default):
+            new = set_setting(new, kind, name, value)
+    if new != text:
+        with open(ES_SETTINGS, "w") as f:
+            f.write(new)
+    os.makedirs(STATE, exist_ok=True)
+    open(marker, "w").close()
+
+
+def view_scripts():
+    """ES-DE event scripts that note what is on the screen, for retro-edit (hold Select
+    to edit a game). They run inside RetroDECK's sandbox. ES-DE's event settings are
+    only switched on when the scripts are first put in place."""
+    try:
+        with open(ES_SETTINGS) as f:
+            text = f.read()
+    except OSError:
+        return  # RetroDECK's first-time setup hasn't run yet
+    folder = os.path.join(os.path.dirname(os.path.dirname(ES_SETTINGS)), "scripts")
+    added = False
+    for event, what in (("game-select", "game"), ("system-select", "system"),
+                        ("game-start", "playing"), ("game-end", "back")):
+        path = os.path.join(folder, event, "hammerdeck-view.sh")
+        script = ("#!/bin/sh\n# HammerDeck: what ES-DE is showing (see retro-edit)\n"
+                  f'echo {what} > "$HOME/.var/app/net.retrodeck.retrodeck/cache/hammerdeck-view"\n')
+        try:
+            with open(path) as f:
+                if f.read() == script:
+                    continue
+        except OSError:
+            added = True
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(script)
+        os.chmod(path, 0o755)
+    if added:
+        new = set_setting(text, "bool", "CustomEventScripts", "true")
+        new = set_setting(new, "bool", "CustomEventScriptsBrowsing", "true")
+        if new != text:
+            with open(ES_SETTINGS, "w") as f:
+                f.write(new)
+
+
 def main():
     home, roms, media = paths()
     allow_host_launch()
@@ -426,6 +495,14 @@ def main():
         install_theme(home)
     except OSError as e:
         print(f"ES-DE theme not installed: {e}", file=sys.stderr)
+    try:
+        scraper_defaults()
+    except OSError as e:
+        print(f"ES-DE scraper not set up: {e}", file=sys.stderr)
+    try:
+        view_scripts()
+    except OSError as e:
+        print(f"ES-DE event scripts not installed: {e}", file=sys.stderr)
     steam = steam_games()
     n_steam = sync_system(roms, media, "steam", ".steam",
                           {k: (f"steam {v[0]}\n", v[1]) for k, v in steam.items()})
